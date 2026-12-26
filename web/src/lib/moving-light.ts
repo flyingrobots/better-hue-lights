@@ -11,7 +11,7 @@ export type MovingLightApi = {
 
 export type MovingLight = {
   startEffect: (room: HouseRoom, animation: string) => Promise<void>;
-  /** True once the lamps are back to how they were before the effect. */
+  /** True once the lamps are back to how they were before the effect. A second call joins one that is under way. */
   stopEffect: () => Promise<boolean>;
   startPattern: (settings: SpatialSettings) => Promise<void>;
   /** True once the lamps are back to how they were before the pattern. */
@@ -22,6 +22,8 @@ export type MovingLight = {
 
 /** Starts and stops what the server runs by itself: room effects and light patterns. */
 export function createMovingLight(store: HouseStore, api: MovingLightApi, notices: Notices): MovingLight {
+  let stopping: Promise<boolean> | null = null;
+
   async function startEffect(room: HouseRoom, animation: string): Promise<void> {
     try {
       store.runningEffect.value = await api.startAnimation(room.id, animation);
@@ -30,13 +32,24 @@ export function createMovingLight(store: HouseStore, api: MovingLightApi, notice
     }
   }
 
-  async function stopEffect(): Promise<boolean> {
+  function stopEffect(): Promise<boolean> {
+    stopping ??= endEffect().finally(() => {
+      stopping = null;
+    });
+    return stopping;
+  }
+
+  /** Waits for no other write, because a Stop button always has to stop. The server ends the effect in the right order. */
+  async function endEffect(): Promise<boolean> {
     const effect = store.runningEffect.value;
     if (effect === null) return true;
     store.forgetEchoes();
-    const stopped = await store.write(`room:${effect.roomId}`, null, api.stopAnimation);
-    if (stopped) store.runningEffect.value = null;
-    return stopped;
+    const work = async (): Promise<{ house: House }> => {
+      const answer = await api.stopAnimation();
+      store.runningEffect.value = answer.house.activeAnimation ?? null;
+      return answer;
+    };
+    return store.send(`room:${effect.roomId}`, null, work, "Could not stop the effect");
   }
 
   async function startPattern(settings: SpatialSettings): Promise<void> {

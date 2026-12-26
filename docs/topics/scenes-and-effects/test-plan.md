@@ -28,7 +28,9 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | SE-14 | A scene's colors or brightness change | It gets a new preview, but a new name does not | [changes when a cluster weight or the scene brightness changes](../../../test/scene-thumb-cache.test.ts) and [stays the same when only the scene name changes](../../../test/scene-thumb-cache.test.ts) | Covered |
 | SE-15 | An effect ends | Every lamp gets its white or color back | [%s gives every lamp its white or color back](../../../test/control.test.ts) | Covered |
 | SE-16 | One effect replaces another, then Stop | The light before both returns | [switching effects waits for the first to end, and Stop goes back to the light before both](../../../test/control.test.ts) | Covered |
-| SE-17 | The bridge stops answering | The effect ends and the server keeps running | [a bridge that stops answering ends the effect without an unhandled error](../../../test/control.test.ts) | Covered |
+| SE-17 | Stop is pressed while another change waits for its answer | The effect ends at once | [works while a write to the same lamps has no answer yet](../../../test/moving-light.test.ts) and [works while a color is dragged](../../../test/moving-light.test.ts) | Covered |
+| SE-18 | The server cannot stop the effect | The page says so, and Stop can be pressed again | [says so when the server refuses, and can be pressed again](../../../test/moving-light.test.ts) | Covered |
+| SE-19 | The bridge stops answering | The effect ends and the server keeps running | [a bridge that stops answering ends the effect without an unhandled error](../../../test/control.test.ts) | Covered |
 
 _Table 1. Scenes and effects. The rule behind most rows is that Cancel and Stop give you back exactly what you had._
 

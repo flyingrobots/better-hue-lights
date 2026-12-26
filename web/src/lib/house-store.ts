@@ -54,6 +54,8 @@ export type HouseStore = {
   forgetEchoes: () => void;
   /** Shows a change at once, sends it and takes the answer. False when it was blocked or failed. */
   write: (key: string, change: Change | null, work: () => Promise<Answer>) => Promise<boolean>;
+  /** The same for a request that waits for no other write. `failure` is what a person is told when it fails. */
+  send: (key: string, change: Change | null, work: () => Promise<Answer>, failure: string) => Promise<boolean>;
   /** Takes the answer to a request, unless the live stream has already shown something newer. */
   accept: (next: House) => void;
 
@@ -171,6 +173,10 @@ export function createHouseStore(ports: HouseStorePorts): HouseStore {
 
   async function write(key: string, change: Change | null, work: () => Promise<Answer>): Promise<boolean> {
     if (house.value === null || blocked(key)) return false;
+    return send(key, change, work, "Could not update the lights");
+  }
+
+  async function send(key: string, change: Change | null, work: () => Promise<Answer>, failure: string): Promise<boolean> {
     const held = hold(key, change);
     try {
       const answer = await work();
@@ -181,7 +187,7 @@ export function createHouseStore(ports: HouseStorePorts): HouseStore {
       return true;
     } catch (cause) {
       held.release();
-      ports.notices.failed("Could not update the lights", cause);
+      ports.notices.failed(failure, cause);
       return false;
     }
   }
@@ -203,6 +209,7 @@ export function createHouseStore(ports: HouseStorePorts): HouseStore {
     keepEcho: echoHold.keep,
     forgetEchoes: echoHold.clear,
     write,
+    send,
     accept,
     onConfirmed: (listener) => void listeners.push(listener),
     feed: {
