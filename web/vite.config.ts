@@ -15,7 +15,8 @@ export default defineConfig({
     // The floorplan draws with the server's own src/spatial-shaders.ts.
     fs: { allow: [".."] },
     proxy: {
-      "/api": "http://127.0.0.1:4527",
+      // The server compares the page's origin with the host it was asked for, so the host has to stay the page's own.
+      "/api": { target: "http://127.0.0.1:4527", changeOrigin: false },
     },
   },
 });

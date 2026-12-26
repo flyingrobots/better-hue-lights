@@ -79,7 +79,7 @@ You should see your rooms. If you do not, [troubleshooting](docs/topics/troubles
 > [!WARNING]
 > The page has no login. Anyone who can reach its port can control your lights, so do not put it on the public internet.
 
-The server answers only on `127.0.0.1` by default. It does not yet check where a request comes from, so a hostile website open in the same browser could change your lights, as the [HTTP API page](docs/topics/http-api/README.md#rules-for-every-route) explains. To use it from your phone, put it behind a private network such as Tailscale, as [run it on an always-on Mac](docs/topics/deployment/README.md) explains.
+The server answers only on `127.0.0.1` by default. It also refuses requests that other websites send through your browser. To use it from your phone, put it behind a private network such as Tailscale, as [run it on an always-on Mac](docs/topics/deployment/README.md) explains.
 
 ## Learn more
 

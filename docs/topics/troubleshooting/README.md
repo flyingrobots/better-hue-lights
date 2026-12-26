@@ -55,6 +55,7 @@ An answer with `error` says what is wrong.
 | `bridge is not paired` | [Pair](../bridge/README.md#pair) as the same user that runs the server, then restart the server |
 | `did not answer within 10 seconds` | Check the bridge's power and network cable |
 | `does not match` | The address now belongs to another bridge. Pair again |
+| `is not a name this server answers to` | Add the name to [`BETTER_HUE_LIGHTS_ALLOWED_HOSTS`](../deployment/README.md#settings), then restart the server |
 | `bridge returned HTTP 403` | The bridge no longer knows the key, for example after a reset. Pair again |
 
 _Table 1. Errors from `/api/house`. A server that already runs keeps the old key until you restart it._

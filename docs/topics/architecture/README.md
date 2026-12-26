@@ -73,6 +73,6 @@ This works only inside one process. The command line and the MCP server do not k
 
 ## What it does not do
 
-The page has no accounts and no login. The server trusts everyone who can reach it, so the network has to decide who that is, which is why it listens only on `127.0.0.1` until you [put it behind a private network](../deployment/README.md).
+The page has no accounts and no login. The server refuses requests from other websites, but it trusts everyone else who can reach it, so the network has to decide who that is, which is why it listens only on `127.0.0.1` until you [put it behind a private network](../deployment/README.md).
 
 It also does not create rooms, zones, scenes or entertainment areas. The Hue app does that well, and doing it twice would give the house two owners.

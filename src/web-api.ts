@@ -7,6 +7,7 @@ import { resolveRoom, type House, type HouseScene } from "./house.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature, thumbUrl } from "./scene-thumbs.ts";
 import { lightPatchSchema, recallSceneById, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
+import { refusal } from "./request-guard.ts";
 import { applySpace, createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
 import type { SpatialEngine, SpatialStatus } from "./spatial-engine.ts";
 import { bridgeEntertainment, bridgeSpatial } from "./spatial-host.ts";
@@ -57,11 +58,15 @@ export type WebApiDeps = {
   ensureThumb?: (scene: HouseScene) => Promise<string>;
   /** Opens one browser's live feed. Throws when no bridge is paired. */
   events?: () => ReadableStream<Uint8Array>;
+  /** Host names the server may be reached by, besides the ones an outsider cannot own. */
+  allowedHosts?: readonly string[];
 };
 
 export async function handleApi(request: Request, deps: WebApiDeps): Promise<Response | null> {
   const url = new URL(request.url, "http://127.0.0.1");
   if (!url.pathname.startsWith("/api/")) return null;
+  const refused = refusal(url, request.headers.get("origin"), deps.allowedHosts ?? []);
+  if (refused !== null) return json({ error: refused }, 403);
   try {
     return await route(request, url, deps);
   } catch (error) {

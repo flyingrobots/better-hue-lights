@@ -7,12 +7,14 @@ import { subscribeBridgeEvents } from "./hue-events.ts";
 import { openHueStream } from "./hue-http.ts";
 import { openSession, type LiveHueSession } from "./hue-session.ts";
 import { writeResponse } from "./node-response.ts";
+import { parseAllowedHosts } from "./request-guard.ts";
 import { lampStops, shutDown } from "./shutdown.ts";
 import { bridgeEntertainment, bridgeSpatial } from "./spatial-host.ts";
 import { handleApi, publicHouse } from "./web-api.ts";
 
 const host = process.env.BETTER_HUE_LIGHTS_HOST ?? "127.0.0.1";
 const port = Number(process.env.BETTER_HUE_LIGHTS_PORT ?? "4527");
+const allowedHosts = parseAllowedHosts(process.env.BETTER_HUE_LIGHTS_ALLOWED_HOSTS);
 const dist = join(import.meta.dirname, "..", "web", "dist");
 
 let session: LiveHueSession | null = null;
@@ -58,7 +60,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 const server = createServer(async (req, res) => {
   try {
     const request = await toRequest(req);
-    const api = await handleApi(request, { session: currentSession, events: feed.subscribe });
+    const api = await handleApi(request, { session: currentSession, events: feed.subscribe, allowedHosts });
     const response = api ?? (await serveApp(request, dist));
     await writeResponse(res, response);
   } catch (error) {

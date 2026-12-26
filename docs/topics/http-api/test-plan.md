@@ -27,7 +27,10 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | HA-13 | The connection is idle | A comment every 25 seconds | [an idle stream gets a comment every 25 seconds](../../../test/house-feed.test.ts) | Covered |
 | HA-14 | A browser falls behind | It is cut off | [can be cut off for falling behind](../../../test/house-feed.test.ts) | Covered |
 | HA-15 | Node serves the event stream | Events arrive before it ends | [an event stream reaches the client before it ends](../../../test/node-response.test.ts) | Covered |
-| HA-16 | A request from another site | Accepted today | No automated test. A command sent by hand with a foreign `Origin` header was accepted on 2026-12-26 | Manual |
+| HA-16 | A write from another site, port, name or sandboxed page | Refused, and nothing reaches the bridge | [%s cannot change a light](../../../test/request-guard.test.ts) | Covered |
+| HA-17 | A write from the page itself, or from a script | Accepted | [%s can change a light](../../../test/request-guard.test.ts) | Covered |
+| HA-18 | A name that a stranger could own | Refused, for reads as well | [%s is refused, for reading as well](../../../test/request-guard.test.ts) | Covered |
+| HA-19 | A private name, an IP address or a listed name | Accepted | [%s is accepted](../../../test/request-guard.test.ts) and [a name that the settings list is accepted, and only that name](../../../test/request-guard.test.ts) | Covered |
 
 _Table 1. Routes and live events. Each test calls the same function that the server calls._
 

@@ -57,6 +57,7 @@ Most changes touch one source file, its test and one page of documentation.
 | An effect | `src/animate.ts` | `test/animate.test.ts`, [scenes and effects](../../topics/scenes-and-effects/README.md) |
 | A light pattern | `src/spatial-shaders.ts` | `test/spatial-shaders.test.ts`, [light patterns](../../topics/light-patterns/README.md) |
 | A route | `src/web-api.ts` | `test/web-api.test.ts`, [HTTP API](../../topics/http-api/README.md) |
+| Who may call the API | `src/request-guard.ts` | `test/request-guard.test.ts`, [HTTP API](../../topics/http-api/README.md) |
 | A line of CLI output | `src/messages.ts`, `schemas/` | `test/cli-contract.test.ts`, [command line](../../topics/cli/README.md) |
 | A screen | `web/src/App.vue`, `web/src/lib/` | The matching test, [web app](../../topics/web-app/README.md) and its screenshots |
 

@@ -81,7 +81,7 @@ _Listing 3. Illustrative, because it was not run for this page. It prints the ad
 
 Open that address on a phone that has Tailscale connected. On an iPhone you can then [add it to the Home Screen](../web-app/README.md#on-a-phone). To undo it, run `tailscale serve reset`, which removes everything that this Mac serves.
 
-If you use another private network, set `BETTER_HUE_LIGHTS_HOST` to the Mac's address on that network only. With `0.0.0.0`, every device that can reach the Mac has the lights.
+If you use another private network, set `BETTER_HUE_LIGHTS_HOST` to the Mac's address on that network only. With `0.0.0.0`, every device that can reach the Mac has the lights. If you open the page by a name of your own, such as `lights.example.org`, list that name in `BETTER_HUE_LIGHTS_ALLOWED_HOSTS`, because the server refuses names it does not know.
 
 ## Settings
 
@@ -91,6 +91,7 @@ All settings are environment variables, and all are optional.
 | --- | --- | --- |
 | `BETTER_HUE_LIGHTS_HOST` | `127.0.0.1` | The address the server listens on |
 | `BETTER_HUE_LIGHTS_PORT` | `4527` | The port |
+| `BETTER_HUE_LIGHTS_ALLOWED_HOSTS` | None | More names for the server, separated by commas. IP addresses, names without a dot, and names that end in `.local` or `.ts.net` always work |
 | `BETTER_HUE_LIGHTS_THUMB_DIR` | `thumbs` in the config folder | Where scene previews are kept |
 | `BETTER_HUE_LIGHTS_BLENDER` | The usual places | The Blender executable |
 | `XDG_CONFIG_HOME` | `~/.config` | The parent of the `better-hue-lights` config folder |
