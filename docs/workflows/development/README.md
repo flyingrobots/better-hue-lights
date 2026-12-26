@@ -25,16 +25,17 @@ Everything below runs from the root of the repository.
 
 ## Run the checks
 
-Run all four before you open a pull request. There is no CI, so this is the only gate.
+Run all three before you open a pull request.
 
 ```bash
 bun test
 bun run typecheck
-bun run --cwd web typecheck
 bun run web:build
 ```
 
-_Listing 2. The checks. None of them contacts a bridge or changes a light._
+_Listing 2. The checks. The last one also checks the page's types. None of them contacts a bridge or changes a light._
+
+GitHub runs the same three on Linux for every pull request and every push to `main`, as set up in `.github/workflows/ci.yml`. It has no bridge and no secrets, so how a change looks on real lamps is still yours to check. It takes its Bun and Node versions from that file, so change them there and in [Set up](#set-up) together.
 
 The certificate tests make their own certificates with `openssl`, and any version will do. Two other tests open a real DTLS link and need OpenSSL 3 or newer. macOS has LibreSSL, so they are skipped until you install OpenSSL, for example with Homebrew. For a change to `scripts/deploy.sh`, also run `shellcheck` on it.
 

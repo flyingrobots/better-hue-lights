@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to a pull request replaces the older run. On main, every push gets its own answer.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests, types and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      # Some tests run code under Node, as the deployed server does.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Install the server's packages
+        run: bun install --frozen-lockfile
+      - name: Install the page's packages
+        run: bun install --frozen-lockfile --cwd web
+
+      # The last two run even if an earlier check failed, so one run shows every problem.
+      - name: Tests
+        run: bun test
+      - name: Types of the server and the tests
+        if: ${{ !cancelled() }}
+        run: bun run typecheck
+      - name: Types and build of the page
+        if: ${{ !cancelled() }}
+        run: bun run web:build
