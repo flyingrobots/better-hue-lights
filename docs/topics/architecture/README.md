@@ -1,0 +1,78 @@
+---
+title: How Better Hue Lights works
+summary: The parts, how a change travels between them, and the rules that keep the page and the lamps in step.
+type: explanation
+created: 2026-12-26T10:45:00-08:00
+visibility: public
+---
+
+# How Better Hue Lights works
+
+Better Hue Lights is a small server between your browser and the Hue bridge. The bridge owns the truth about your house, and everything here is either a view of it or a request to change it.
+
+## The parts
+
+Three front doors share one core. The page goes through the web server, while the command line and the MCP server call the core in their own process.
+
+```mermaid
+flowchart LR
+    page["Page in the browser"] -->|"HTTP and live events"| server["Web server"]
+    cli["Command line"] --> core["Lighting core"]
+    mcp["MCP server"] --> core
+    server --> core
+    core -->|"HTTPS, checked certificate"| bridge["Hue bridge"]
+    core -->|"DTLS stream, 50 frames a second"| bridge
+    bridge -->|"Change events"| server
+    server --> files[("Config folder: key, Spaces, positions, previews")]
+    server -->|"Runs when a preview is missing"| blender["Blender"]
+```
+
+_Figure 1. The parts and who talks to whom. Only the core talks to the bridge, so every front door follows the same rules._
+
+The core has no global clock, network or bridge built into its logic. Those come in as small interfaces, called ports, and the real ones are plugged in at the edge. That is why the tests can run minutes of a light pattern in milliseconds, with no bridge.
+
+| Layer | Where | What it does |
+| --- | --- | --- |
+| Front doors | `src/web-server.ts`, `src/web-api.ts`, `src/cli.ts`, `src/mcp-server.ts` | Take a request, check it, call the core |
+| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts` and others | Decide what should happen to which lamp |
+| Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/locate-bridges.ts` | Talk to the bridge, the disk and the network |
+| Page | `web/src/` | Shows the house and sends requests. It never sees the key |
+
+_Table 1. The layers. A change to a rule belongs in the core, and a change to a protocol belongs at an edge._
+
+The rest of this page is about the rules that these parts keep between them.
+
+## The bridge owns the truth
+
+There is no database of lights. The server keeps the last reading in memory for up to 60 seconds, and every write is followed by a fresh read of the lights. If you switch a lamp in the Hue app, the app is right and this server catches up.
+
+What the server does store is only what the bridge cannot: your Spaces, where you placed lamps on the Floorplan, and rendered scene previews. If you delete all of it, your rooms and scenes are still there.
+
+## How a change reaches every screen
+
+The bridge has a feed of changes, and the server listens to it as soon as the first page is open.
+
+1. You press a wall switch, and the bridge reports it on its feed.
+2. The server applies the change to its copy of the house.
+3. At most every 100 ms, it sends each open page only what changed.
+4. The page updates, unless your finger is on that control.
+
+If the bridge drops the feed, the server tries again after 1 second, then 2, 4 and so on up to 30, and then rereads the whole house. A page that reconnects also starts from a whole house, so a missed message cannot leave it wrong for long.
+
+## Why the slider does not jump
+
+Your finger and the bridge can disagree for a moment, because the bridge reports the steps of a drag late. The page therefore trusts you while you drag, and holds the finished value for 1.5 seconds before it listens to the bridge about that lamp again.
+
+The price is small: if someone else changes the same lamp in that moment, you see it just after. The same idea protects a scene preview, which no outside change can end until you choose Apply or Cancel.
+
+## Who may use a lamp
+
+Two things that move the same lamp would fight, so each lamp has one mover at a time. A pattern ends when you change one of its lamps. An effect ends when a pattern starts. Whatever ends puts its lamps back before the next one begins, so "back" always means the light before all of them.
+
+This works only inside one process. The command line and the MCP server do not know what the web server is running, and it does not know about them. A shared owner would need a second service, which is more machinery than one house needs.
+
+## What it does not do
+
+The page has no accounts and no login. The server trusts everyone who can reach it, so the network has to decide who that is, which is why it listens only on `127.0.0.1` until you [put it behind a private network](../deployment/README.md).
+
+It also does not create rooms, zones, scenes or entertainment areas. The Hue app does that well, and doing it twice would give the house two owners.

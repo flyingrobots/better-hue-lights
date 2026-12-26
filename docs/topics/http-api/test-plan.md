@@ -1,0 +1,34 @@
+---
+title: HTTP API test plan
+summary: Trace each promise about the HTTP API to a named test, or see that it has none.
+type: reference
+created: 2026-12-26T10:45:00-08:00
+visibility: public
+---
+
+# HTTP API test plan
+
+Use Table 1 when you change something that the [topic page](README.md) promises. Covered means that the named test checks the expected result.
+
+| ID | Case | Expected result | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| HA-01 | `GET /api/house` | A fresh read, without keys | [house read refreshes rooms, zones, lights, scenes, and Zigbee](../../../test/web-api.test.ts) and [house snapshot omits bridge credentials](../../../test/web-api.test.ts) | Covered |
+| HA-02 | `PUT /api/lights/:id` with a brightness | The lamp turns on, and warnings come back | [brightness write turns the light on and returns bridge warnings](../../../test/web-api.test.ts) | Covered |
+| HA-03 | `PUT /api/lights/:id` with no fields | Refused | [rejects a light write with no fields](../../../test/web-api.test.ts) | Covered |
+| HA-04 | `PUT /api/rooms/:id` | One group write | [sends a warmth to the room's grouped light without changing its power](../../../test/light-write.test.ts) | Covered |
+| HA-05 | `POST /api/rooms/:id/restore` | A lamp that was off stays off | [restores an off light without turning it back on](../../../test/web-api.test.ts) | Covered |
+| HA-06 | `POST /api/scenes/:id/recall` with a wrong `dynamic` | Refused | [scene recall refuses a dynamic value that is not a boolean](../../../test/web-api.test.ts) | Covered |
+| HA-07 | `GET /api/scenes/:id/thumb` | The stored picture | [serves a cached scene thumbnail for the current signature](../../../test/web-api.test.ts) | Covered |
+| HA-08 | The Space routes | List, save, apply and delete | [saves the current house as a space](../../../test/web-api.test.ts) and [updates, applies, and deletes a space](../../../test/web-api.test.ts) | Covered |
+| HA-09 | The effect routes | They name the running effect | [the house and both effect routes name the running effect](../../../test/web-api.test.ts) | Covered |
+| HA-10 | The pattern routes | Start, name and stop, and move dots | [starts a pattern, names it in the house, and stops it with the house as it was](../../../test/web-api.test.ts) and [moves dots and puts them back](../../../test/web-api.test.ts) | Covered |
+| HA-11 | The entertainment routes | Start, report and stop | [starts a stream, reports it, and stops it](../../../test/web-api.test.ts) | Covered |
+| HA-12 | A browser opens `/api/events` | The whole house first, then one patch per 100 ms | [a new browser gets the whole house first](../../../test/house-feed.test.ts) and [a burst of events becomes one patch per 100 ms](../../../test/house-feed.test.ts) | Covered |
+| HA-13 | The connection is idle | A comment every 25 seconds | [an idle stream gets a comment every 25 seconds](../../../test/house-feed.test.ts) | Covered |
+| HA-14 | A browser falls behind | It is cut off | [can be cut off for falling behind](../../../test/house-feed.test.ts) | Covered |
+| HA-15 | Node serves the event stream | Events arrive before it ends | [an event stream reaches the client before it ends](../../../test/node-response.test.ts) | Covered |
+| HA-16 | A request from another site | Accepted today | No automated test. A command sent by hand with a foreign `Origin` header was accepted on 2026-12-26 | Manual |
+
+_Table 1. Routes and live events. Each test calls the same function that the server calls._
+
+The routes for Spaces, patterns and streaming have more cases in the plans of those topics. Run the tests as in [development](../../workflows/development/README.md#run-the-checks).

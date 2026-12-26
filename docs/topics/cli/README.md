@@ -1,0 +1,122 @@
+---
+title: Command line
+summary: Every command, option, output line and exit code of the better-hue-lights command.
+type: reference
+created: 2026-12-26T10:45:00-08:00
+visibility: public
+---
+
+# Command line
+
+The command line finds and pairs a bridge, and reads and sets lights from a script. Run it from the project folder with `bun src/cli.ts`.
+
+## Output
+
+By default every line is one JSON object, so a script can read it. Results go to standard output and errors to standard error. Each object names its schema in `_schema`, and `kind` says what it is.
+
+| Option | Effect |
+| --- | --- |
+| `--human` or `--humanize` | Prints plain sentences and not JSON |
+| `--help` or `-h` | Describes the commands |
+| `--schema` | Prints the JSON Schema of every kind of line, from the `schemas/` folder |
+
+_Table 1. Options for every command. They can come before or after the command's name._
+
+Use `--human` when you read the output yourself, and leave it out in scripts.
+
+## Commands
+
+Only `discover` and `pair` work before pairing.
+
+| Command | What it does |
+| --- | --- |
+| `discover` | Prints one line for each bridge on the network |
+| `pair` | Waits for the button, then stores the key |
+| `lights` | Prints one line for each light |
+| `set ID` | Changes one light |
+| `command WORDS` | Runs one sentence, such as `turn the kitchen off` |
+
+_Table 2. The commands. `lights` prints the IDs that `set` needs._
+
+The sections below give the details of each one that takes options.
+
+### pair
+
+`pair` finds the bridge, unless you name it, and asks it for a key once a second until you press the button.
+
+| Option | Value | Default |
+| --- | --- | --- |
+| `--bridge HOST` | A host name or address. Needed if more than one bridge answers | The one bridge it finds |
+| `--timeout SEC` | 1 to 999 seconds | 300 |
+
+_Table 3. Options of `pair`. [Pair with a Hue bridge](../bridge/README.md) explains what is stored._
+
+It never prints the key, in either form of output.
+
+### set
+
+`set` needs a light ID and at least one of its options.
+
+| Option | Effect |
+| --- | --- |
+| `--on`, `--off` | Turns the light on or off |
+| `--brightness N` | Sets 0 to 100. By itself, it does not turn on a light that is off |
+
+_Table 4. Options of `set`. If you give both `--on` and `--off`, the last one counts._
+
+This turns one light on at 40 percent:
+
+```bash
+LIGHT_ID="${LIGHT_ID:?set LIGHT_ID to an id from the lights command}"
+bun src/cli.ts --human set "$LIGHT_ID" --on --brightness 40
+```
+
+_Listing 1. Runnable once `LIGHT_ID` is set. It changes a real light._
+
+The command reports what it sent, not what the lamp did. Run `lights` to see the result.
+
+### command
+
+`command` takes a sentence and prints the result. It works for rooms, zones and scenes.
+
+> [!NOTE]
+> Do not start an effect here. The command ends as soon as the effect has started, which also ends the effect, so the lamps can stay at its first step. Use the page or the [MCP server](../mcp/README.md) for effects.
+
+## Sentences it understands
+
+The same sentences work here, in the page's command box, in `POST /api/command` and in the MCP tool `run_command`.
+
+| To do this | Say |
+| --- | --- |
+| Turn a room on or off | `turn the kitchen off` |
+| Set brightness | `set the living room to 40 percent` |
+| Play a scene | `play Relax in the living room` |
+| Start an effect | `animate the kitchen with breathe` |
+| Stop an effect | `stop the animation` |
+| List the house | `list rooms` |
+
+_Table 5. Sentences. Use your own room and scene names._
+
+This is a small set of patterns, not a language model. An unknown room is an error and never a guess. If a name fits a room and a zone, the room wins, and a zone needs its full name.
+
+## Exit codes and errors
+
+The code tells a script what kind of failure it was, and `code` in the error line gives the reason.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Done |
+| `1` | It failed: `runtime`, `no_bridge`, `not_paired`, `pair_rejected`, `pair_timeout` or `bridge_error` |
+| `2` | The command is missing, unknown or incomplete: `usage` |
+
+_Table 6. Exit codes. A bad option, such as `--brightness 101`, is a `runtime` error with code 1._
+
+Before pairing, `lights` fails like this:
+
+```text
+{"_schema":{"id":"better-hue-lights.cli.error","version":"1.0.0"},"kind":"error","code":"not_paired","message":"pair with the bridge before listing lights"}
+```
+
+_Listing 2. Observed output of `bun src/cli.ts lights` with no key stored. With `--human`, only the message is printed._
+
+The [test plan](test-plan.md) links these rules to tests.
