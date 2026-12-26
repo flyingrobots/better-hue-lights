@@ -1,7 +1,7 @@
 import type { House } from "../../src/house.ts";
 import type { HueSession } from "../../src/hue-session.ts";
 
-/** A kitchen with one lamp at 70 percent, in place of the bridge. `sent` hears each brightness the lamp is sent. */
+/** A kitchen with one lamp at 70 percent, in place of the bridge. `sent` hears each brightness the lamp is sent. The bridge warns about its group. */
 export function oneLampSession(sent: (brightness: number) => void): HueSession {
   const house: House = {
     homeGroupedLightId: null,
@@ -12,6 +12,7 @@ export function oneLampSession(sent: (brightness: number) => void): HueSession {
   return {
     credentials: { bridgeHost: "", bridgeId: "", applicationKey: "", clientKey: "" },
     request: async (call) => {
+      if (call.path.includes("grouped_light")) return JSON.stringify({ errors: [{ description: "Counter may not have followed" }], data: [] });
       sent((JSON.parse(call.body ?? "{}") as { dimming: { brightness: number } }).dimming.brightness);
       return "{}";
     },

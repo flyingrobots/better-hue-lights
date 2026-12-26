@@ -467,6 +467,31 @@ describe("spatial API", () => {
   });
 });
 
+// The bridge can take a write and still say that a lamp may not have followed.
+describe("a warning from the bridge", () => {
+  const routes = [
+    ["a write to one lamp", "lamp-a", "PUT", "/api/lights/lamp-a", { brightness: 30 }],
+    ["a write to a room", "group-room-living", "PUT", "/api/rooms/room-living", { on: false }],
+    ["a scene", "scene-1", "POST", "/api/scenes/scene-1/recall", {}],
+    ["a typed command for a room", "group-room-living", "POST", "/api/command", { text: "turn the living room off" }],
+    ["a typed scene", "scene-1", "POST", "/api/command", { text: "play relax in the living room" }],
+  ] as const;
+
+  test.each(routes)("about %s is in the answer", async (_name, id, method, path, body) => {
+    const api = spatialApi();
+    api.rig.trouble[id] = "warns";
+    expect(await api.read(method, path, body)).toMatchObject({ ok: true, warnings: [`${id} may not have followed`] });
+  });
+
+  test.each(routes)("is absent when %s goes well", async (_name, _id, method, path, body) => {
+    expect(await spatialApi().read(method, path, body)).toMatchObject({ ok: true, warnings: [] });
+  });
+
+  test("is absent from a command that writes nothing", async () => {
+    expect(await spatialApi().read("POST", "/api/command", { text: "list the rooms" })).toMatchObject({ result: { kind: "house" }, warnings: [] });
+  });
+});
+
 describe("a room effect and other requests", () => {
   const start = (api: ReturnType<typeof spatialApi>, room: string) => api.read("POST", "/api/animations", { room, animation: "ember" });
 

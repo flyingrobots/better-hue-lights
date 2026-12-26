@@ -51,7 +51,7 @@ _Table 1. The tools. There is none for one lamp, for color, for Spaces or for li
 
 ## Results and errors
 
-A tool answers with JSON as text. `set_room`, for example, returns the room's name and what was set. A failure is an MCP error result with a plain message, such as `no room matches attic` or `bridge is not paired`.
+A tool answers with JSON as text. `set_room`, for example, returns the room's name, what was set and `warnings`. A warning means that the bridge took the change but a lamp may not have followed, for example because it has no power, so the agent should not promise you that it is on. A failure is an MCP error result with a plain message, such as `no room matches attic` or `bridge is not paired`.
 
 An unknown name is always an error. If a part of a name fits several rooms, the error lists them, so the agent can ask you which one.
 

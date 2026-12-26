@@ -1,16 +1,23 @@
 import type { Command } from "./command.ts";
 import { interpretCommand } from "./command.ts";
+import type { EffectStop, StartedEffect } from "./effect-engine.ts";
 import { resolveRoom, resolveScene, type House } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
+import { groupOf, recallSceneById, writeRoom } from "./light-write.ts";
+
+/** `warnings` is what the bridge said about lamps that may not have followed. */
+export type RoomSet = { room: string; on: boolean | null; brightness: number | null; warnings: string[] };
+export type ScenePlayed = { scene: string; room: string; warnings: string[] };
+export type CommandResult = House | RoomSet | ScenePlayed | StartedEffect | EffectStop;
 
 /** Changes that name a room or a scene in words, as people type them and agents send them. */
-export async function executeCommand(lamps: LampOwner, session: HueSession, text: string): Promise<unknown> {
+export async function executeCommand(lamps: LampOwner, session: HueSession, text: string): Promise<CommandResult> {
   const house = await session.snapshot();
   return executeParsed(lamps, session, house, interpretCommand(text, house));
 }
 
-async function executeParsed(lamps: LampOwner, session: HueSession, house: House, command: Command): Promise<unknown> {
+async function executeParsed(lamps: LampOwner, session: HueSession, house: House, command: Command): Promise<CommandResult> {
   switch (command.kind) {
     case "describe_house":
       return house;
@@ -36,36 +43,17 @@ export async function setRoom(
   roomName: string,
   on: boolean | undefined,
   brightness: number | undefined,
-): Promise<{ room: string; on: boolean | null; brightness: number | null }> {
+): Promise<RoomSet> {
   const room = resolveRoom(roomName, house);
-  if (room.groupedLightId === null) throw new Error(`room ${room.name} has no grouped light`);
-  const body: Record<string, unknown> = { dynamics: { duration: 400 } };
-  if (on !== undefined) body.on = { on };
-  if (brightness !== undefined) {
-    body.on = { on: true };
-    body.dimming = { brightness };
-  }
-  await lamps.write(room.lightIds, () => session.request({
-    method: "PUT",
-    path: `/clip/v2/resource/grouped_light/${room.groupedLightId}`,
-    body: JSON.stringify(body),
-  }));
-  return { room: room.name, on: on ?? (brightness === undefined ? null : true), brightness: brightness ?? null };
+  // Checked before anything on its lamps is ended.
+  groupOf(room);
+  const warnings = await lamps.write(room.lightIds, () => writeRoom(session, house, room.id, { on, brightness }));
+  return { room: room.name, on: on ?? (brightness === undefined ? null : true), brightness: brightness ?? null, warnings };
 }
 
-export async function recallScene(
-  lamps: LampOwner,
-  session: HueSession,
-  house: House,
-  sceneName: string,
-  roomName: string,
-): Promise<{ scene: string; room: string }> {
+export async function recallScene(lamps: LampOwner, session: HueSession, house: House, sceneName: string, roomName: string): Promise<ScenePlayed> {
   const room = resolveRoom(roomName, house);
   const scene = resolveScene(sceneName, house, room);
-  await lamps.write(room.lightIds, () => session.request({
-    method: "PUT",
-    path: `/clip/v2/resource/scene/${scene.id}`,
-    body: JSON.stringify({ recall: { action: "active" } }),
-  }));
-  return { scene: scene.name, room: room.name };
+  const { warnings } = await lamps.write(room.lightIds, () => recallSceneById(session, house, scene.id, false));
+  return { scene: scene.name, room: room.name, warnings };
 }

@@ -240,14 +240,14 @@ export async function restoreRoom(id: string, lights: readonly LightSnapshot[]):
   return (await response.json()) as WriteResult;
 }
 
-export async function runCommand(text: string): Promise<{ house: House }> {
+export async function runCommand(text: string): Promise<WriteResult> {
   const response = await fetch("/api/command", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
   });
   if (!response.ok) throw new Error(await readError(response));
-  return (await response.json()) as { house: House };
+  return (await response.json()) as WriteResult;
 }
 
 export async function startAnimation(room: string, animation: string): Promise<ActiveAnimation | null> {

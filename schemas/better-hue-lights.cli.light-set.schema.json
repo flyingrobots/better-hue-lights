@@ -1,20 +1,21 @@
 {
   "$id": "better-hue-lights.cli.light_set",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
-  "required": ["_schema", "kind", "id", "on", "brightness"],
+  "required": ["_schema", "kind", "id", "on", "brightness", "warnings"],
   "properties": {
     "_schema": {
       "type": "object",
       "required": ["id", "version"],
       "properties": {
         "id": { "const": "better-hue-lights.cli.light_set" },
-        "version": { "const": "1.0.0" }
+        "version": { "const": "1.1.0" }
       }
     },
     "kind": { "const": "light_set" },
     "id": { "type": "string" },
     "on": { "type": ["boolean", "null"] },
-    "brightness": { "type": ["number", "null"] }
+    "brightness": { "type": ["number", "null"] },
+    "warnings": { "type": "array", "items": { "type": "string" } }
   }
 }

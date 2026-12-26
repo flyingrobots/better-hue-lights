@@ -44,6 +44,8 @@ export type SpatialRig = {
   plan: () => Floorplan | null;
   drop: (reason: string) => void;
   failWrites: (fail: boolean) => void;
+  /** Lamps, groups and scenes, by id, whose writes the bridge takes with a warning, or refuses. Neither changes a lamp. */
+  trouble: Record<string, "warns" | "refuses">;
 };
 
 /** Living room: two color lamps, a white lamp that is off, and a plug. Kitchen: one lamp. A zone reaches into both rooms. */
@@ -62,6 +64,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
   const active = new Set(options.busy ?? []);
   const areaIds = options.areas ?? [MIXED_AREA];
   let failing = false;
+  const trouble: SpatialRig["trouble"] = {};
   let plan: Floorplan | null = null;
   let drop = (_reason: string): void => undefined;
 
@@ -140,7 +143,8 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     log.push(`write ${id}`);
     writes.push({ at: clock.now(), id, body });
     if (options.writeMs !== undefined) await new Promise<void>((resolve) => clock.setTimer(resolve, options.writeMs!));
-    if (failing) throw new Error("bridge returned HTTP 503");
+    if (failing || trouble[id] === "refuses") throw new Error("bridge returned HTTP 503");
+    if (trouble[id] === "warns") return JSON.stringify({ errors: [{ description: `${id} may not have followed` }], data: [] });
     for (const lamp of groups[id] ?? [id]) applyWrite(lamp, body);
     return list([]);
   });
@@ -163,7 +167,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     },
   });
   return {
-    clock, session, engine, effects, entertainment, owner, lamps, log, writes, packets,
+    clock, session, engine, effects, entertainment, owner, lamps, trouble, log, writes, packets,
     plan: () => plan,
     drop: (reason) => drop(reason),
     failWrites: (fail) => {

@@ -73,11 +73,11 @@ bun src/cli.ts --human set "$LIGHT_ID" --on --brightness 40
 
 _Listing 1. Runnable once `LIGHT_ID` is set. It changes a real light._
 
-The command reports what it sent, not what the lamp did. Run `lights` to see the result.
+The command reports what it sent, not what the lamp did. If the bridge says that the lamp may not have followed, for example because it has no power, `warnings` in the output repeats that. Run `lights` to see the result.
 
 ### command
 
-`command` takes a sentence and prints the result. It works for rooms, zones and scenes.
+`command` takes a sentence and prints the result. It works for rooms, zones and scenes. The result of a change to a room or of a scene has the same `warnings`, which is empty when nothing went wrong.
 
 An effect prints its result when it starts, and then the command keeps running for about 22 seconds, until the effect ends and the lamps are back. Press Ctrl-C to end it early. The lamps go back in that case too, and the exit code is `0`. A second Ctrl-C quits at once and can leave the lamps as they are.
 

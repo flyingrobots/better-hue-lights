@@ -33,7 +33,7 @@ export function createHouseControl(api: HouseApi, memory: RoomMemory, ports: Hou
     moving,
     previews,
     colors: createColorDrags(store, api, ports),
-    runCommand: createTypedCommand(store, api, notices),
+    runCommand: createTypedCommand(store, api),
     toggleRoom: createRoomSwitch(store, { moving, previews }, api, memory).toggle,
     async toggleLight(light) {
       const on = !light.on;

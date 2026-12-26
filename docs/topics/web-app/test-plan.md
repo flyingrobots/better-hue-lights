@@ -25,8 +25,9 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | WA-11 | A saved picker style | It comes back, and anything else means Sliders | [keeps each style the picker has](../../../test/picker-style.test.ts) and [falls back to sliders for anything else](../../../test/picker-style.test.ts) | Covered |
 | WA-12 | Another room is selected | Scenes opens, and the same room keeps its tab | [opens Scenes when the selected room changes](../../../test/room-selection.test.ts) and [keeps the Lights tab when the same room is selected again](../../../test/room-selection.test.ts) | Covered |
 | WA-13 | A write fails or warns | A short message without device IDs | [turns silent-light warnings into one short notice](../../../test/warnings.test.ts) and [keeps device ids out of the notice](../../../test/warnings.test.ts) | Covered |
-| WA-14 | The page was never built | The server says so | [says when the page was never built](../../../test/app-files.test.ts) | Covered |
-| WA-15 | Keys, focus, layout and themes | As the page describes | No test. Check by hand in a browser | Not covered |
+| WA-14 | The bridge warns about a typed command | The same short message | [a typed command shows what the bridge warned about](../../../test/typed-command.test.ts) | Covered |
+| WA-15 | The page was never built | The server says so | [says when the page was never built](../../../test/app-files.test.ts) | Covered |
+| WA-16 | Keys, focus, layout and themes | As the page describes | No test. Check by hand in a browser | Not covered |
 
 _Table 1. The page's rules. The logic behind each control is tested, and the drawing of it is not._
 

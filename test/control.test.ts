@@ -24,6 +24,34 @@ describe("changes by name", () => {
     expect(rig.effects.status()).toBeNull();
   });
 
+  test("a brightness turns the room on, and a warning from the bridge is in the result", async () => {
+    const { owner, session, trouble, writes } = createSpatialRig();
+    trouble["group-room-living"] = "warns";
+    expect(await setRoom(owner, session, await session.snapshot(), "Living room", undefined, 30)).toEqual({ room: "Living room", on: true, brightness: 30, warnings: ["group-room-living may not have followed"] });
+    expect(writes.map(({ body }) => body)).toEqual([{ dynamics: { duration: 400 }, on: { on: true }, dimming: { brightness: 30 } }]);
+  });
+
+  test("a scene the bridge warns about still counts as played, with the warning", async () => {
+    const { owner, session, trouble } = createSpatialRig();
+    trouble["scene-1"] = "warns";
+    expect(await recallScene(owner, session, await session.snapshot(), "Relax", "Living room")).toEqual({ scene: "Relax", room: "Living room", warnings: ["scene-1 may not have followed"] });
+  });
+
+  test("without trouble there are no warnings", async () => {
+    const { owner, session } = createSpatialRig();
+    expect(await executeCommand(owner, session, "turn the living room off")).toEqual({ room: "Living room", on: false, brightness: null, warnings: [] });
+    expect(await executeCommand(owner, session, "play relax in the living room")).toEqual({ scene: "Relax", room: "Living room", warnings: [] });
+  });
+
+  test("a room without a group is refused, and its effect goes on", async () => {
+    const rig = await during("breathe");
+    const house = await rig.session.snapshot();
+    const loose = { ...house, rooms: house.rooms.map((room) => ({ ...room, groupedLightId: null })) };
+    await expect(setRoom(rig.owner, rig.session, loose, "Living room", false, undefined)).rejects.toThrow("Living room has no grouped light");
+    expect(rig.effects.status()?.animation).toBe("breathe");
+    expect(rig.log).toEqual([]);
+  });
+
   test("a scene that does not exist leaves the running effect alone", async () => {
     const rig = await during("breathe");
     await expect(recallScene(rig.owner, rig.session, await rig.session.snapshot(), "Bright", "Living room")).rejects.toThrow("Bright");

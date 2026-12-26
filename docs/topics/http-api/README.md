@@ -31,7 +31,7 @@ _Table 1. Status codes. A `400` can be the bridge's fault, so read the text._
 
 Two checks keep other websites away from your lights. If a request has an `Origin` header, as every write from a browser does, it must name the address that the server was asked for. The server also answers only to IP addresses, names without a dot, names that end in `.local` or `.ts.net`, and the names in [`BETTER_HUE_LIGHTS_ALLOWED_HOSTS`](../deployment/README.md#settings). A script that sends no `Origin` passes the first check, so these checks do not replace a private network.
 
-A write answers with `{ok, warnings, house}`. A warning means that the bridge stored the change but a lamp may not have followed, for example because it has no power. The routes are for this app's own page and can change between versions.
+A write, a scene and a typed command answer with `{ok, warnings, house}`. A warning means that the bridge stored the change but a lamp may not have followed, for example because it has no power. The routes are for this app's own page and can change between versions.
 
 ## House
 

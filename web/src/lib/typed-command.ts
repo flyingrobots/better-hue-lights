@@ -1,23 +1,13 @@
-import type { House } from "./api";
-import type { HouseStore, Notices } from "./house-store";
+import type { WriteResult } from "./api";
+import type { HouseStore } from "./house-store";
 
-export type TypedCommandApi = { runCommand: (text: string) => Promise<{ house: House }> };
+export type TypedCommandApi = { runCommand: (text: string) => Promise<WriteResult> };
 
 /** Runs one typed sentence. It can name any lamps, so it waits for every other write. True once the server has done it. */
-export function createTypedCommand(store: HouseStore, api: TypedCommandApi, notices: Notices): (text: string) => Promise<boolean> {
+export function createTypedCommand(store: HouseStore, api: TypedCommandApi): (text: string) => Promise<boolean> {
   return async (text) => {
     if (store.blocked("house")) return false;
-    const held = store.hold("house");
     store.forgetEchoes();
-    try {
-      const result = await api.runCommand(text);
-      held.release();
-      store.accept(result.house);
-      return true;
-    } catch (cause) {
-      held.release();
-      notices.failed("Could not run that command", cause);
-      return false;
-    }
+    return store.send("house", null, () => api.runCommand(text), "Could not run that command");
   };
 }

@@ -6,6 +6,7 @@ import { executeCommand } from "./control.ts";
 import { credentialsPath, defaultConfigDir } from "./config-dir.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
 import { bridgeConfigSchema, deviceType, parseLightList, parsePairResponse } from "./bridge-payloads.ts";
+import { clipWarnings } from "./clip-result.ts";
 import { parseCredentials, serializeCredentials } from "./credentials.ts";
 import { hueRequest } from "./hue-http.ts";
 import { openLamps } from "./lamp-host.ts";
@@ -305,6 +306,7 @@ async function setLight(deps: CliDeps, args: ParsedArgs): Promise<number> {
     id: args.lightId,
     on: args.on,
     brightness: args.brightness,
+    warnings: clipWarnings(response.body),
   });
   return 0;
 }
@@ -435,7 +437,7 @@ function humanLine(message: CliMessage): string {
     case "light":
       return `${message.name}  ${message.on ? "on" : "off"}  ${message.brightness ?? "-"}%  ${message.id}`;
     case "light_set":
-      return `Updated ${message.id}`;
+      return [`Updated ${message.id}`, ...message.warnings.map((warning) => `Warning: ${warning}`)].join(". ");
     case "error":
       return message.message;
     default: {

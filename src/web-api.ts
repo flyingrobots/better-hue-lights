@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ANIMATIONS, type AnimationName } from "./command.ts";
-import { executeCommand } from "./control.ts";
+import { executeCommand, type CommandResult } from "./control.ts";
 import type { ActiveAnimation } from "./effect-engine.ts";
 import { MAX_CHANNELS, MAX_LEVEL } from "./entertainment.ts";
 import { positionsSchema } from "./floorplan.ts";
@@ -150,7 +150,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const house = await session.snapshot();
     const roomId = house.scenes.find((scene) => scene.id === sceneId)?.roomId ?? null;
     const recalled = await lamps.write(lightIdsIn(house, roomId), () => recallSceneById(session, house, sceneId, dynamic));
-    return json({ ok: true, warnings: [], ...recalled, house: shown(await session.refreshLights(sceneId, dynamic)) });
+    return json({ ok: true, ...recalled, house: shown(await session.refreshLights(sceneId, dynamic)) });
   }
 
   if (request.method === "GET" && url.pathname === "/api/spaces") {
@@ -185,7 +185,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const body = commandSchema.parse(await readJson(request));
     const session = deps.session();
     const result = await executeCommand(lamps, session, body.text);
-    return json({ ok: true, result: summarize(result), house: shown(await session.refreshLights()) });
+    return json({ ok: true, result: summarize(result), warnings: "warnings" in result ? result.warnings : [], house: shown(await session.refreshLights()) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/animations") {
@@ -259,11 +259,8 @@ export function publicHouse(house: House, { effects, spatial }: Pick<LampOwner, 
   };
 }
 
-function summarize(result: unknown): unknown {
-  if (typeof result === "object" && result !== null && "rooms" in result && "lights" in result) {
-    return { kind: "house" };
-  }
-  return result;
+function summarize(result: CommandResult): unknown {
+  return "rooms" in result ? { kind: "house" } : result;
 }
 
 async function readJson(request: Request): Promise<unknown> {

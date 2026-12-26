@@ -1,4 +1,6 @@
-export const SCHEMA_VERSION = "1.0.0";
+const FIRST_VERSION = "1.0.0";
+/** Each message type has its own version. The ones that never changed are left out. */
+const VERSIONS: Readonly<Record<string, string>> = { "better-hue-lights.cli.light_set": "1.1.0" };
 
 export type SchemaRef = {
   id: string;
@@ -6,7 +8,7 @@ export type SchemaRef = {
 };
 
 export function schemaRef(id: string): SchemaRef {
-  return { id, version: SCHEMA_VERSION };
+  return { id, version: VERSIONS[id] ?? FIRST_VERSION };
 }
 
 export type HelpMessage = {
@@ -65,6 +67,8 @@ export type LightSetMessage = {
   id: string;
   on: boolean | null;
   brightness: number | null;
+  /** What the bridge said about a light that may not have followed. */
+  warnings: string[];
 };
 
 export type ErrorMessage = {

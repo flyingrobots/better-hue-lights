@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli } from "../src/cli.ts";
+import { z } from "zod";
+import { productionDeps, runCli } from "../src/cli.ts";
 import type { CliDeps } from "../src/ports.ts";
+import { createSpatialRig } from "./support/spatial-bridge.ts";
 
 const APPLICATION_KEY = "test-application-key-do-not-leak";
 const CLIENT_KEY = "test-client-key-do-not-leak";
@@ -96,6 +98,10 @@ function memoryDeps(overrides: Partial<CliDeps> = {}): {
 
 function parseLines(lines: string[]): unknown[] {
   return lines.map((line) => JSON.parse(line) as unknown);
+}
+
+function outputSchema(name: string): z.ZodType {
+  return z.fromJSONSchema(JSON.parse(readFileSync(join(import.meta.dir, "..", "schemas", `better-hue-lights.cli.${name}.schema.json`), "utf8")) as Parameters<typeof z.fromJSONSchema>[0]);
 }
 
 function schemaId(value: unknown): string {
@@ -292,5 +298,32 @@ describe("lights", () => {
     const code = await runCli(["set", "light-1", "--off"], deps);
     expect(code).toBe(0);
     expect(puts).toEqual([JSON.stringify({ on: { on: false } })]);
+  });
+
+  test.each([
+    ["no warning", [], "Updated light-1"],
+    ["the bridge's warning", ["light-1 may not have followed"], "Updated light-1. Warning: light-1 may not have followed"],
+  ])("set reports %s, in a line that fits its schema", async (_name, warnings, human) => {
+    const { deps, stored, stdout } = memoryDeps({
+      request: async () => ({ status: 200, body: JSON.stringify({ errors: warnings.map((description) => ({ description })), data: [] }) }),
+    });
+    stored.value = JSON.stringify({ bridgeHost: "bridge.local", bridgeId: "001788FFFE123456", applicationKey: APPLICATION_KEY, clientKey: CLIENT_KEY });
+    expect(await runCli(["set", "light-1", "--off"], deps)).toBe(0);
+    await runCli(["--human", "set", "light-1", "--off"], deps);
+    const line: unknown = JSON.parse(stdout[0] ?? "");
+    expect(line).toMatchObject({ kind: "light_set", id: "light-1", warnings });
+    expect(outputSchema("light-set").safeParse(line).error).toBeUndefined();
+    expect(stdout[1]).toBe(human);
+  });
+
+  test("command puts the bridge's warning in its result", async () => {
+    const rig = createSpatialRig();
+    rig.trouble["group-room-living"] = "warns";
+    const { deps, stdout } = memoryDeps();
+    const { executeText } = productionDeps(() => rig.session);
+    expect(await runCli(["command", "turn the living room off"], { ...deps, ...(executeText === undefined ? {} : { executeText }) })).toBe(0);
+    const line: unknown = JSON.parse(stdout[0] ?? "");
+    expect(line).toMatchObject({ kind: "command_result", result: { room: "Living room", on: false, warnings: ["group-room-living may not have followed"] } });
+    expect(outputSchema("command-result").safeParse(line).error).toBeUndefined();
   });
 });

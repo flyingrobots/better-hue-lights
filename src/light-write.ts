@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { clipWarnings } from "./clip-result.ts";
-import { resolveRoom, type House, type HouseLight } from "./house.ts";
+import type { House, HouseLight, HouseRoom } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
 
 export const lightPatchSchema = z
@@ -109,14 +109,16 @@ export async function writeLight(session: HueSession, lightId: string, patch: Li
 }
 
 export type GroupedLightPatch = {
-  on: boolean;
-  brightness?: number;
-  mirek?: number;
-  xy?: { x: number; y: number };
+  on?: boolean | undefined;
+  brightness?: number | undefined;
+  mirek?: number | undefined;
+  xy?: { x: number; y: number } | undefined;
 };
 
+/** The one place that builds a write to a room, a zone or the home. */
 export async function writeGroupedLight(session: HueSession, groupedLightId: string, patch: GroupedLightPatch): Promise<string[]> {
-  const body: Record<string, unknown> = { dynamics: { duration: 400 }, on: { on: patch.on } };
+  const body: Record<string, unknown> = { dynamics: { duration: 400 } };
+  if (patch.on !== undefined) body.on = { on: patch.on };
   if (patch.brightness !== undefined) body.dimming = { brightness: patch.brightness };
   if (patch.mirek !== undefined) body.color_temperature = { mirek: patch.mirek };
   if (patch.xy !== undefined) body.color = { xy: patch.xy };
@@ -128,24 +130,17 @@ export async function writeGroupedLight(session: HueSession, groupedLightId: str
   return clipWarnings(response);
 }
 
+/** Throws for a room that the bridge cannot switch as one. */
+export function groupOf(room: HouseRoom): string {
+  if (room.groupedLightId === null) throw new Error(`room ${room.name} has no grouped light`);
+  return room.groupedLightId;
+}
+
+/** A brightness turns the room on. */
 export async function writeRoom(session: HueSession, house: House, roomId: string, patch: RoomPatch): Promise<string[]> {
   const room = house.rooms.find((candidate) => candidate.id === roomId);
   if (room === undefined) throw new Error("no room matches that id");
-  if (room.groupedLightId === null) throw new Error(`room ${room.name} has no grouped light`);
-  const body: Record<string, unknown> = { dynamics: { duration: 400 } };
-  if (patch.on !== undefined) body.on = { on: patch.on };
-  if (patch.brightness !== undefined) {
-    body.on = { on: true };
-    body.dimming = { brightness: patch.brightness };
-  }
-  if (patch.mirek !== undefined) body.color_temperature = { mirek: patch.mirek };
-  if (patch.xy !== undefined) body.color = { xy: patch.xy };
-  const response = await session.request({
-    method: "PUT",
-    path: `/clip/v2/resource/grouped_light/${room.groupedLightId}`,
-    body: JSON.stringify(body),
-  });
-  return clipWarnings(response);
+  return writeGroupedLight(session, groupOf(room), patch.brightness === undefined ? patch : { ...patch, on: true });
 }
 
 export async function restoreRoomLights(session: HueSession, house: House, roomId: string, lights: readonly LightSnapshot[]): Promise<string[]> {
@@ -165,7 +160,8 @@ export async function restoreRoomLights(session: HueSession, house: House, roomI
   return warnings.flat();
 }
 
-export async function recallSceneById(session: HueSession, house: House, sceneId: string, dynamic: boolean): Promise<{ scene: string; room: string | null }> {
+/** A warning is returned and not thrown, because the bridge has played the scene and most lamps have followed. */
+export async function recallSceneById(session: HueSession, house: House, sceneId: string, dynamic: boolean): Promise<{ scene: string; room: string | null; warnings: string[] }> {
   const scene = house.scenes.find((candidate) => candidate.id === sceneId);
   if (scene === undefined) throw new Error("no scene matches that id");
   const response = await session.request({
@@ -173,11 +169,5 @@ export async function recallSceneById(session: HueSession, house: House, sceneId
     path: `/clip/v2/resource/scene/${scene.id}`,
     body: JSON.stringify({ recall: { action: dynamic ? "dynamic_palette" : "active" } }),
   });
-  const warnings = clipWarnings(response);
-  if (warnings.length > 0) throw new Error(warnings.join("; "));
-  return { scene: scene.name, room: scene.roomName };
-}
-
-export function roomNamed(house: House, name: string) {
-  return resolveRoom(name, house);
+  return { scene: scene.name, room: scene.roomName, warnings: clipWarnings(response) };
 }
