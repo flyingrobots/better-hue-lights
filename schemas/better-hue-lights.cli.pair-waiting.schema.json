@@ -1,0 +1,20 @@
+{
+  "$id": "better-hue-lights.cli.pair_waiting",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["_schema", "kind", "host", "bridgeId", "message"],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "const": "better-hue-lights.cli.pair_waiting" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "kind": { "const": "pair_waiting" },
+    "host": { "type": "string" },
+    "bridgeId": { "type": "string" },
+    "message": { "type": "string" }
+  }
+}

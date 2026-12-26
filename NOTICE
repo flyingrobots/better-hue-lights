@@ -1,0 +1,4 @@
+better-hue-lights
+Copyright 2026 James Ross
+
+This product includes the Philips Hue bridge root certificate used to verify the local bridge TLS certificate. The certificate is issued by Philips Hue (Signify) and is not covered by this project's Apache-2.0 license.

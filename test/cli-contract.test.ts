@@ -1,0 +1,273 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runCli } from "../src/cli.ts";
+import type { CliDeps } from "../src/ports.ts";
+
+const APPLICATION_KEY = "test-application-key-do-not-leak";
+const CLIENT_KEY = "test-client-key-do-not-leak";
+
+function scratchConfig(): string {
+  return mkdtempSync(join(tmpdir(), "better-hue-lights-"));
+}
+
+function memoryDeps(overrides: Partial<CliDeps> = {}): {
+  deps: CliDeps;
+  stdout: string[];
+  stderr: string[];
+  stored: { value: string | null };
+} {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const stored = { value: null as string | null };
+  const deps: CliDeps = {
+    stdout: (line) => {
+      stdout.push(line);
+    },
+    stderr: (line) => {
+      stderr.push(line);
+    },
+    configDir: scratchConfig(),
+    hostname: "test-host",
+    now: () => 0,
+    sleep: async () => {},
+    locateBridges: async () => [
+      {
+        name: "Hue Bridge",
+        host: "bridge.local",
+        bridgeId: "001788fffe123456",
+        modelId: "BSB002",
+      },
+    ],
+    request: async (call) => {
+      if (call.path === "/api/config") {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            name: "Hue Bridge",
+            bridgeid: "001788FFFE123456",
+            modelid: "BSB002",
+          }),
+        };
+      }
+      if (call.method === "POST" && call.path === "/api") {
+        return {
+          status: 200,
+          body: JSON.stringify([
+            {
+              success: {
+                username: APPLICATION_KEY,
+                clientkey: CLIENT_KEY,
+              },
+            },
+          ]),
+        };
+      }
+      if (call.path === "/clip/v2/resource/light") {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            errors: [],
+            data: [
+              {
+                id: "light-1",
+                metadata: { name: "Desk" },
+                on: { on: true },
+                dimming: { brightness: 40 },
+              },
+            ],
+          }),
+        };
+      }
+      if (call.method === "PUT" && call.path === "/clip/v2/resource/light/light-1") {
+        return { status: 200, body: JSON.stringify({ errors: [], data: [{ rid: "light-1", rtype: "light" }] }) };
+      }
+      return { status: 404, body: JSON.stringify({ errors: [{ description: "missing" }], data: [] }) };
+    },
+    readCredentials: () => stored.value,
+    writeCredentials: (text) => {
+      stored.value = text;
+    },
+    ...overrides,
+  };
+  return { deps, stdout, stderr, stored };
+}
+
+function parseLines(lines: string[]): unknown[] {
+  return lines.map((line) => JSON.parse(line) as unknown);
+}
+
+function schemaId(value: unknown): string {
+  if (typeof value !== "object" || value === null || !("_schema" in value)) {
+    throw new Error("line is missing _schema");
+  }
+  const schema = (value as { _schema: unknown })._schema;
+  if (typeof schema !== "object" || schema === null || !("id" in schema)) {
+    throw new Error("line _schema is missing id");
+  }
+  const id = (schema as { id: unknown }).id;
+  if (typeof id !== "string") throw new Error("schema id is not a string");
+  return id;
+}
+
+describe("CLI output contract", () => {
+  test("help emits only JSON lines with schema ids", async () => {
+    const { deps, stdout, stderr } = memoryDeps();
+    const code = await runCli(["--help"], deps);
+    expect(code).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(stdout.length).toBeGreaterThan(0);
+    for (const line of stdout) {
+      expect(line.includes("\n")).toBe(false);
+      const parsed = JSON.parse(line) as unknown;
+      expect(schemaId(parsed).startsWith("better-hue-lights.cli.")).toBe(true);
+    }
+  });
+
+  test("human help is prose only when --human is set", async () => {
+    const { deps, stdout } = memoryDeps();
+    const code = await runCli(["--human", "--help"], deps);
+    expect(code).toBe(0);
+    expect(stdout.join("\n")).toContain("better-hue-lights");
+    expect(() => JSON.parse(stdout[0] ?? "")).toThrow();
+  });
+
+  test("unknown command exits 2 with a schema error line", async () => {
+    const { deps, stderr } = memoryDeps();
+    const code = await runCli(["explode"], deps);
+    expect(code).toBe(2);
+    expect(stderr.length).toBe(1);
+    const parsed = JSON.parse(stderr[0] ?? "") as { kind?: string };
+    expect(parsed.kind).toBe("error");
+    expect(schemaId(parsed)).toBe("better-hue-lights.cli.error");
+  });
+});
+
+describe("discover", () => {
+  test("reports the located bridge without contacting a key", async () => {
+    const { deps, stdout } = memoryDeps();
+    const code = await runCli(["discover"], deps);
+    expect(code).toBe(0);
+    const lines = parseLines(stdout) as Array<{ kind: string; bridgeId: string; host: string }>;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.kind).toBe("bridge");
+    expect(lines[0]?.bridgeId).toBe("001788FFFE123456");
+    expect(lines[0]?.host).toBe("bridge.local");
+  });
+});
+
+describe("pair", () => {
+  test("stores the application key and never prints it", async () => {
+    const { deps, stdout, stderr, stored } = memoryDeps();
+    const code = await runCli(["pair", "--bridge", "bridge.local"], deps);
+    expect(code).toBe(0);
+    expect(stored.value).not.toBeNull();
+    expect(stored.value).toContain(APPLICATION_KEY);
+    const printed = [...stdout, ...stderr].join("\n");
+    expect(printed.includes(APPLICATION_KEY)).toBe(false);
+    expect(printed.includes(CLIENT_KEY)).toBe(false);
+    const paired = JSON.parse(stdout.at(-1) ?? "") as { kind: string; bridgeId: string };
+    expect(paired.kind).toBe("paired");
+    expect(paired.bridgeId).toBe("001788FFFE123456");
+  });
+
+  test("keeps asking while the link button is unpressed, then pairs", async () => {
+    let attempts = 0;
+    const { deps, stdout } = memoryDeps({
+      request: async (call) => {
+        if (call.path === "/api/config") {
+          return {
+            status: 200,
+            body: JSON.stringify({
+              name: "Hue Bridge",
+              bridgeid: "001788FFFE123456",
+              modelid: "BSB002",
+            }),
+          };
+        }
+        if (call.method === "POST" && call.path === "/api") {
+          attempts += 1;
+          if (attempts < 3) {
+            return {
+              status: 200,
+              body: JSON.stringify([
+                { error: { type: 101, address: "", description: "link button not pressed" } },
+              ]),
+            };
+          }
+          return {
+            status: 200,
+            body: JSON.stringify([
+              { success: { username: APPLICATION_KEY, clientkey: CLIENT_KEY } },
+            ]),
+          };
+        }
+        return { status: 404, body: "{}" };
+      },
+    });
+    const code = await runCli(["pair", "--bridge", "bridge.local", "--timeout", "10"], deps);
+    expect(code).toBe(0);
+    expect(attempts).toBe(3);
+    const kinds = (parseLines(stdout) as Array<{ kind: string }>).map((line) => line.kind);
+    expect(kinds.includes("pair_waiting")).toBe(true);
+    expect(kinds.at(-1)).toBe("paired");
+  });
+});
+
+describe("lights", () => {
+  test("lists lights after credentials exist", async () => {
+    const { deps, stdout, stored } = memoryDeps();
+    stored.value = JSON.stringify({
+      bridgeHost: "bridge.local",
+      bridgeId: "001788FFFE123456",
+      applicationKey: APPLICATION_KEY,
+      clientKey: CLIENT_KEY,
+    });
+    const code = await runCli(["lights"], deps);
+    expect(code).toBe(0);
+    const light = JSON.parse(stdout[0] ?? "") as {
+      kind: string;
+      id: string;
+      name: string;
+      on: boolean;
+      brightness: number;
+    };
+    expect(light.kind).toBe("light");
+    expect(light.id).toBe("light-1");
+    expect(light.name).toBe("Desk");
+    expect(light.on).toBe(true);
+    expect(light.brightness).toBe(40);
+    expect(stdout.join("\n").includes(APPLICATION_KEY)).toBe(false);
+  });
+
+  test("refuses to list lights before pairing", async () => {
+    const { deps, stderr } = memoryDeps();
+    const code = await runCli(["lights"], deps);
+    expect(code).toBe(1);
+    const err = JSON.parse(stderr[0] ?? "") as { code: string };
+    expect(err.code).toBe("not_paired");
+  });
+
+  test("turns a light off", async () => {
+    const puts: string[] = [];
+    const { deps, stored } = memoryDeps({
+      request: async (call) => {
+        if (call.method === "PUT") {
+          puts.push(call.body ?? "");
+          return { status: 200, body: JSON.stringify({ errors: [], data: [] }) };
+        }
+        return { status: 404, body: "{}" };
+      },
+    });
+    stored.value = JSON.stringify({
+      bridgeHost: "bridge.local",
+      bridgeId: "001788FFFE123456",
+      applicationKey: APPLICATION_KEY,
+      clientKey: CLIENT_KEY,
+    });
+    const code = await runCli(["set", "light-1", "--off"], deps);
+    expect(code).toBe(0);
+    expect(puts).toEqual([JSON.stringify({ on: { on: false } })]);
+  });
+});

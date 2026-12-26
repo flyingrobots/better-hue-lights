@@ -1,0 +1,9 @@
+node_modules/
+web/node_modules/
+web/dist/
+credentials.json
+.DS_Store
+.parley-vous/
+.graft/
+.grok/
+

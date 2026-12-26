@@ -1,0 +1,21 @@
+{
+  "$id": "better-hue-lights.cli.bridge",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["_schema", "kind", "name", "host", "bridgeId", "modelId"],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "const": "better-hue-lights.cli.bridge" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "kind": { "const": "bridge" },
+    "name": { "type": "string" },
+    "host": { "type": "string" },
+    "bridgeId": { "type": "string" },
+    "modelId": { "type": "string" }
+  }
+}

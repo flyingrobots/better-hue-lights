@@ -1,0 +1,30 @@
+{
+  "name": "better-hue-lights",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "better-hue-lights": "./src/cli.ts"
+  },
+  "scripts": {
+    "better-hue-lights": "bun src/cli.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "web:build": "bun run --cwd web build",
+    "bake:thumbs": "bun scripts/bake-thumbs.ts",
+    "web:dev": "bun run --cwd web dev",
+    "serve": "bun src/web-server.ts"
+  },
+  "dependencies": {
+    "@git-stunts/alfred": "0.10.4",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "node-dtls-client": "2.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

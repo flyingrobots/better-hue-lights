@@ -1,0 +1,583 @@
+import { describe, expect, test } from "bun:test";
+import type { House } from "../src/house.ts";
+import { endAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
+import { createEntertainment, type EntertainmentPorts } from "../src/entertainment.ts";
+import { createSession, type HueSession } from "../src/hue-session.ts";
+import { sceneSignature } from "../src/scene-thumbs.ts";
+import { createSpaces, type Space } from "../src/space-mode.ts";
+import { handleApi } from "../src/web-api.ts";
+import { createSpatialRig, MIXED_AREA } from "./support/spatial-bridge.ts";
+
+const house: House = {
+  homeGroupedLightId: "group-home",
+  rooms: [{ id: "room-kitchen", kind: "room", name: "Kitchen", groupedLightId: "group-kitchen", lightIds: ["light-a"] }],
+  lights: [
+    {
+      id: "light-a",
+      name: "Counter",
+      roomName: "Kitchen",
+      on: true,
+      brightness: 70,
+      color: true,
+      xy: { x: 0.4, y: 0.3 },
+      mirek: 320,
+      mirekMin: 153,
+      mirekMax: 500,
+      dimmable: true,
+      capabilities: "color",
+      gamut: null,
+      gamutType: null,
+      effects: [],
+      reachable: true,
+    },
+  ],
+  scenes: [{ id: "scene-1", name: "Energize", roomId: "room-kitchen", roomName: "Kitchen", colors: [], allocation: [], brightness: 100, mirek: 156, active: false, hasPalette: false, dynamic: false }],
+};
+
+function fakeSession(calls: Array<{ method: string; path: string; body?: string }>): HueSession {
+  return {
+    credentials: {
+      bridgeHost: "bridge.example",
+      bridgeId: "001788FFFE123456",
+      applicationKey: "secret-application-key",
+      clientKey: "secret-client-key",
+    },
+    request: async (call) => {
+      calls.push(call);
+      return JSON.stringify({ errors: [], data: [] });
+    },
+    snapshot: async () => house,
+    refreshLights: async () => {
+      calls.push({ method: "GET", path: "/clip/v2/resource/light" });
+      return house;
+    },
+  };
+}
+
+describe("web API", () => {
+  test("house snapshot omits bridge credentials", async () => {
+    const response = await handleApi(new Request("http://hue.local/api/house"), {
+      session: () => fakeSession([]),
+    });
+    expect(response?.status).toBe(200);
+    const text = await response!.text();
+    expect(text).not.toContain("secret-application-key");
+    expect(text).not.toContain("secret-client-key");
+    const body = JSON.parse(text) as House;
+    expect(body.lights[0]?.name).toBe("Counter");
+    expect(body.rooms[0]?.name).toBe("Kitchen");
+    const fixture = house.scenes[0];
+    if (fixture === undefined) throw new Error("fixture scene missing");
+    expect(body.scenes[0]?.thumbUrl).toBe(`/api/scenes/scene-1/thumb?sig=${sceneSignature(fixture)}`);
+  });
+
+  test("serves a cached scene thumbnail for the current signature", async () => {
+    const scene = house.scenes[0];
+    if (scene === undefined) throw new Error("fixture scene missing");
+    const sig = sceneSignature(scene);
+    const path = "/tmp/better-hue-lights-test-thumb.webp";
+    await Bun.write(path, Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]));
+    const response = await handleApi(new Request(`http://hue.local/api/scenes/scene-1/thumb?sig=${sig}`), {
+      session: () => fakeSession([]),
+      ensureThumb: async () => path,
+    });
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("image/webp");
+    expect(response?.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  });
+
+  test("brightness write turns the light on and returns bridge warnings", async () => {
+    const calls: Array<{ method: string; path: string; body?: string }> = [];
+    const session = fakeSession(calls);
+    session.request = async (call) => {
+      calls.push(call);
+      return JSON.stringify({
+        errors: [{ description: "device (light-a) has communication issues, command (.brightness) may not have effect" }],
+        data: [],
+      });
+    };
+    const response = await handleApi(
+      new Request("http://hue.local/api/lights/light-a", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ brightness: 40 }),
+      }),
+      { session: () => session },
+    );
+    expect(response?.status).toBe(200);
+    const body = (await response!.json()) as { warnings: string[] };
+    expect(body.warnings[0]).toContain("communication issues");
+    expect(calls[0]?.path).toBe("/clip/v2/resource/light/light-a");
+    expect(calls[0]?.body).toContain('"brightness":40');
+    expect(calls[0]?.body).toContain('"on":true');
+  });
+
+  test("restores an off light without turning it back on", async () => {
+    const calls: Array<{ method: string; path: string; body?: string }> = [];
+    const response = await handleApi(
+      new Request("http://hue.local/api/rooms/room-kitchen/restore", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          lights: [{ id: "light-a", on: false, brightness: 40, xy: { x: 0.4, y: 0.3 }, mirek: 320, color: true }],
+        }),
+      }),
+      { session: () => fakeSession(calls) },
+    );
+    expect(response?.status).toBe(200);
+    expect(calls[0]?.path).toBe("/clip/v2/resource/light/light-a");
+    expect(calls[0]?.body).toContain('"on":false');
+    expect(calls[0]?.body).not.toContain("brightness");
+    const body = (await response!.json()) as { warnings: string[]; house: House };
+    expect(body.warnings).toEqual([]);
+    expect(body.house.rooms[0]?.name).toBe("Kitchen");
+  });
+
+  test("light write does not refetch rooms or scenes", async () => {
+    const bridge = cachedBridge();
+    await bridge.session.snapshot();
+    bridge.calls.length = 0;
+    const response = await handleApi(
+      new Request("http://hue.local/api/lights/light-a", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ on: false }),
+      }),
+      { session: () => bridge.session },
+    );
+    expect(response?.status).toBe(200);
+    expect(bridge.calls).toEqual([
+      "PUT /clip/v2/resource/light/light-a",
+      "GET /clip/v2/resource/light",
+    ]);
+  });
+
+  test("room write does not refetch rooms or scenes", async () => {
+    const bridge = cachedBridge();
+    await bridge.session.snapshot();
+    bridge.calls.length = 0;
+    const response = await handleApi(
+      new Request("http://hue.local/api/rooms/room-kitchen", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ on: false }),
+      }),
+      { session: () => bridge.session },
+    );
+    expect(response?.status).toBe(200);
+    expect(bridge.calls).toEqual([
+      "PUT /clip/v2/resource/grouped_light/group-kitchen",
+      "GET /clip/v2/resource/light",
+    ]);
+  });
+
+  test("house read refreshes rooms, zones, lights, scenes, and Zigbee", async () => {
+    const bridge = cachedBridge();
+    await bridge.session.snapshot();
+    bridge.calls.length = 0;
+    const response = await handleApi(new Request("http://hue.local/api/house"), {
+      session: () => bridge.session,
+    });
+    expect(response?.status).toBe(200);
+    expect(bridge.calls).toEqual([
+      "GET /clip/v2/resource/room",
+      "GET /clip/v2/resource/zone",
+      "GET /clip/v2/resource/light",
+      "GET /clip/v2/resource/scene",
+      "GET /clip/v2/resource/zigbee_connectivity",
+      "GET /clip/v2/resource/bridge_home",
+    ]);
+  });
+
+  test.each([
+    ["no body", undefined, "active", false],
+    ["an empty object", {}, "active", false],
+    ["dynamic false", { dynamic: false }, "active", false],
+    ["dynamic true", { dynamic: true }, "dynamic_palette", true],
+  ])("scene recall with %s", async (_name, body, action, dynamic) => {
+    const bridge = cachedBridge();
+    const response = await recall(bridge.session, body);
+    expect(response?.status).toBe(200);
+    expect(bridge.bodies).toEqual([JSON.stringify({ recall: { action } })]);
+    const scene = ((await response!.json()) as { house: House }).house.scenes[0];
+    expect([scene?.active, scene?.dynamic]).toEqual([true, dynamic]);
+  });
+
+  test("a plain recall ends the dynamic state", async () => {
+    const bridge = cachedBridge();
+    await recall(bridge.session, { dynamic: true });
+    await recall(bridge.session, undefined);
+    expect((await bridge.session.snapshot()).scenes[0]).toMatchObject({ active: true, dynamic: false });
+  });
+
+  test("scene recall refuses a dynamic value that is not a boolean", async () => {
+    const bridge = cachedBridge();
+    expect((await recall(bridge.session, { dynamic: "yes" }))?.status).toBe(400);
+    expect(bridge.bodies).toEqual([]);
+  });
+
+  test("playing a scene dynamically first ends the effect running in its room", async () => {
+    const bridge = cachedBridge();
+    await handleApi(
+      new Request("http://hue.local/api/animations", { method: "POST", body: JSON.stringify({ room: "Kitchen", animation: "breathe" }) }),
+      { session: () => bridge.session },
+    );
+    await recall(bridge.session, { dynamic: true });
+    const puts = bridge.calls.filter((call) => call.startsWith("PUT"));
+    expect(puts.length).toBeGreaterThan(1);
+    expect(puts.at(-1)).toBe("PUT /clip/v2/resource/scene/scene-1");
+    expect(stopAnimation()).toEqual({ status: "idle" });
+  });
+
+  test("the house and both effect routes name the running effect", async () => {
+    const session = () => fakeSession([]);
+    const send = async (path: string, body?: unknown) => {
+      const init = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) };
+      const response = await handleApi(new Request(`http://hue.local${path}`, init), { session });
+      return ((await response!.json()) as { activeAnimation: unknown }).activeAnimation;
+    };
+    const running = { roomId: "room-kitchen", room: "Kitchen", animation: "ember" };
+    expect(await send("/api/house")).toBeNull();
+    expect(await send("/api/animations", { room: "room-kitchen", animation: "ember" })).toEqual(running);
+    expect(await send("/api/house")).toEqual(running);
+    expect(await send("/api/animations/stop", {})).toBeNull();
+    expect(await send("/api/house")).toBeNull();
+    await stopRoomAnimation(house.rooms[0]);
+  });
+
+  test("serves the live feed as an unbuffered event stream", async () => {
+    const body = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode(": hi\n\n")) });
+    const response = await handleApi(new Request("http://hue.local/api/events"), { session: () => fakeSession([]), events: () => body });
+    expect(response?.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    expect(response?.headers.get("cache-control")).toBe("no-cache, no-transform");
+    const chunk = await response!.body!.getReader().read();
+    expect(new TextDecoder().decode(chunk.value)).toBe(": hi\n\n");
+  });
+
+  test("rejects a light write with no fields", async () => {
+    const response = await handleApi(
+      new Request("http://hue.local/api/lights/light-a", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      { session: () => fakeSession([]) },
+    );
+    expect(response?.status).toBe(400);
+  });
+});
+
+describe("spaces API", () => {
+  test("lists the presets when nothing is stored", async () => {
+    const api = spacesApi();
+    expect((await api.list()).map((space) => space.title)).toEqual(["Awake", "All off"]);
+  });
+
+  test("saves the current house as a space", async () => {
+    const api = spacesApi();
+    const response = await api.call("POST", "/api/spaces", { title: "  Dinner ", current: true });
+    expect(response.status).toBe(200);
+    const { space, spaces } = (await response.json()) as { space: Space; spaces: Space[] };
+    expect(space).toMatchObject({ title: "Dinner", detail: "Every room at 70 percent.", actions: [{ roomId: "room-kitchen", on: true, brightness: 70, mirek: 320 }] });
+    expect(spaces.at(-1)).toEqual(space);
+    expect(api.calls).toEqual([]);
+  });
+
+  test("updates, applies, and deletes a space", async () => {
+    const api = spacesApi();
+    const created = await api.call("POST", "/api/spaces", { title: "Dinner", detail: "Mine", actions: [{ roomId: "room-kitchen", on: true, brightness: 30 }] });
+    const { space } = (await created.json()) as { space: Space };
+    expect(space.detail).toBe("Mine");
+    await api.call("POST", "/api/spaces", { id: space.id, title: "Late", actions: [{ roomId: "room-kitchen", on: true, brightness: 10 }] });
+    expect((await api.call("POST", `/api/spaces/${space.id}`)).status).toBe(200);
+    expect(api.calls[0]).toMatchObject({ method: "PUT", path: "/clip/v2/resource/grouped_light/group-home" });
+    expect(api.calls[0]?.body).toContain('"brightness":10');
+    expect((await api.call("DELETE", `/api/spaces/${space.id}`)).status).toBe(200);
+    expect((await api.list()).map((entry) => entry.title)).toEqual(["Awake", "All off"]);
+  });
+
+  test.each([
+    ["no title", { title: " ", current: true }],
+    ["neither actions nor the current state", { title: "X" }],
+    ["both actions and the current state", { title: "X", current: true, actions: [{ home: true, on: false }] }],
+    ["no actions", { title: "X", actions: [] }],
+    ["white and color together", { title: "X", actions: [{ home: true, on: true, mirek: 300, xy: { x: 0.3, y: 0.3 } }] }],
+    ["an unknown room", { title: "X", actions: [{ roomId: "gone", on: true }] }],
+  ])("refuses a space with %s", async (_name, body) => {
+    const api = spacesApi();
+    expect((await api.call("POST", "/api/spaces", body)).status).toBe(400);
+    expect(await api.list()).toHaveLength(2);
+  });
+
+  test("applying a space that is gone is an error and writes nothing", async () => {
+    const api = spacesApi();
+    expect((await api.call("POST", "/api/spaces/gone")).status).toBe(400);
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe("entertainment API", () => {
+  const red = { channelId: 1, r: 65535, g: 0, b: 0 };
+
+  test("lists the areas with their channels and no stream", async () => {
+    const api = entertainmentApi();
+    const response = await api.call("GET", "/api/entertainment");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      areas: [
+        { id: AREA, name: "Music area", type: "music", active: false, channels: [{ id: 0, position: { x: -1, y: 0, z: 0.5 }, serviceIds: [] }, { id: 1, position: { x: 1, y: 0, z: 0.5 }, serviceIds: [] }], lightIds: ["light-a"] },
+      ],
+      stream: null,
+    });
+  });
+
+  test("starts a stream, reports it, and stops it", async () => {
+    const api = entertainmentApi();
+    const stream = { areaId: AREA, area: "Music area", framesSent: 1, runningMs: 0 };
+    const started = await api.call("POST", "/api/entertainment/start", { area: "music", channels: [red] });
+    expect(started.status).toBe(200);
+    expect(await started.json()).toEqual({ ok: true, stream });
+    expect(api.packets.map((packet) => packet.subarray(52).toString("hex"))).toEqual(["00000000000000" + "01ffff00000000"]);
+    expect(await (await api.call("GET", "/api/entertainment")).json()).toMatchObject({ stream });
+    expect(await (await api.call("POST", "/api/entertainment/stop")).json()).toEqual({ ok: true, status: "stopped", stream: null });
+    expect(await (await api.call("POST", "/api/entertainment/stop")).json()).toEqual({ ok: true, status: "idle", stream: null });
+    expect(api.writes).toEqual(['{"action":"start"}', '{"action":"stop"}']);
+  });
+
+  test("keeps the keys out of a failed start", async () => {
+    const api = entertainmentApi({ openLink: async () => Promise.reject(new Error("The DTLS handshake timed out")) });
+    const response = await api.call("POST", "/api/entertainment/start", { area: AREA });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "The DTLS handshake timed out" });
+  });
+
+  test.each([
+    ["no area", {}],
+    ["an unknown area", { area: "attic" }],
+    ["a channel the area lacks", { area: AREA, channels: [{ ...red, channelId: 7 }] }],
+    ["a level above 16 bits", { area: AREA, channels: [{ ...red, g: 65536 }] }],
+    ["a missing level", { area: AREA, channels: [{ channelId: 1, r: 1, g: 1 }] }],
+    ["more than 20 channels", { area: AREA, channels: Array.from({ length: 21 }, () => red) }],
+  ])("refuses a start with %s and leaves the bridge alone", async (_name, body) => {
+    const api = entertainmentApi();
+    expect((await api.call("POST", "/api/entertainment/start", body)).status).toBe(400);
+    expect(api.writes).toEqual([]);
+    expect(api.packets).toEqual([]);
+  });
+});
+
+describe("spatial API", () => {
+  const wave = { stage: "room-living", shader: "wave" };
+
+  test("lists the stages, and nothing running", async () => {
+    const api = spatialApi();
+    const { stages, running } = await api.read("GET", "/api/spatial");
+    expect(stages.map((stage: { name: string }) => stage.name)).toEqual(["Music area", "Living room", "Kitchen", "Both"]);
+    expect(running).toBeNull();
+  });
+
+  test("starts a pattern, names it in the house, and stops it with the house as it was", async () => {
+    const api = spatialApi();
+    const before = structuredClone(api.rig.lamps);
+    const started = await api.read("POST", "/api/spatial/start", { ...wave, stage: MIXED_AREA, speed: 0.5, intensity: 0 });
+    expect(started.running).toMatchObject({ stage: "Music area", mode: "stream", speed: 0.5, intensity: 0 });
+    expect((await api.read("GET", "/api/house")).activeSpatial).toMatchObject({ stageId: MIXED_AREA });
+    Object.assign(api.rig.lamps["lamp-a"]!, { brightness: 1 });
+    const stopped = await api.read("POST", "/api/spatial/stop");
+    expect(stopped).toMatchObject({ ok: true, status: "stopped", warnings: [], house: { activeSpatial: null } });
+    expect(stopped.house.lights.find((light: { id: string }) => light.id === "lamp-a").brightness).toBe(70);
+    expect(api.rig.lamps).toEqual(before);
+    expect(await api.read("POST", "/api/spatial/stop")).toMatchObject({ status: "idle" });
+  });
+
+  test.each([
+    ["no stage", { shader: "wave" }],
+    ["an unknown stage", { ...wave, stage: "attic" }],
+    ["an unknown pattern", { ...wave, shader: "strobe" }],
+    ["a speed that would let lightning flash too often", { ...wave, speed: 2.5 }],
+    ["an intensity above 1", { ...wave, intensity: 1.5 }],
+  ])("refuses a start with %s", async (_name, body) => {
+    const api = spatialApi();
+    expect((await api.call("POST", "/api/spatial/start", body)).status).toBe(400);
+    expect(api.rig.writes).toEqual([]);
+  });
+
+  test("moves dots and puts them back", async () => {
+    const api = spatialApi();
+    const { stage } = await api.read("PUT", "/api/floorplan/room-living", { points: { "lamp-a": { x: 0.1, y: -1 } } });
+    expect(stage.points[0]).toMatchObject({ id: "lamp-a", x: 0.1, y: -1 });
+    expect((await api.read("DELETE", "/api/floorplan/room-living")).stage).toMatchObject({ moved: false });
+    expect((await api.call("PUT", "/api/floorplan/room-living", { points: { "lamp-a": { x: 1.2, y: 0 } } })).status).toBe(400);
+  });
+
+  test.each([
+    ["a write to one of its lamps", "PUT", "/api/lights/lamp-b", { brightness: 30 }],
+    ["a write to its room", "PUT", "/api/rooms/room-living", { on: false }],
+    ["a write to a zone that shares a lamp", "PUT", "/api/rooms/zone-both", { on: false }],
+    ["putting its room back", "POST", "/api/rooms/room-living/restore", { lights: ["lamp-a", "lamp-b", "lamp-c", "plug-p"].map((id) => ({ id, on: false, brightness: null, xy: null, mirek: null, color: false })) }],
+    ["a scene in its room", "POST", "/api/scenes/scene-1/recall", {}],
+    ["a space", "POST", "/api/spaces/off", {}],
+    ["an effect, wherever it is", "POST", "/api/animations", { room: "Kitchen", animation: "ember" }],
+    ["a plain stream", "POST", "/api/entertainment/start", { area: MIXED_AREA }],
+    ["a stop of the stream", "POST", "/api/entertainment/stop", {}],
+    ["a typed command for its room", "POST", "/api/command", { text: "turn the living room off" }],
+    ["a typed stop", "POST", "/api/command", { text: "stop" }],
+  ])("%s ends the pattern first", async (_name, method, path, body) => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spatial/start", wave);
+    api.rig.log.length = 0;
+    expect((await api.call(method, path, body)).status).toBe(200);
+    expect(api.rig.engine.status()).toBeNull();
+    // Its own restore comes before whatever the request writes.
+    expect(api.rig.log.filter((line) => line.startsWith("write") || line.startsWith("start")).slice(0, 3).sort()).toEqual(["write lamp-a", "write lamp-b", "write lamp-c"]);
+    await endAnimation();
+  });
+
+  test.each([
+    ["a lamp in another room", "PUT", "/api/lights/lamp-d", { brightness: 30 }],
+    ["another room", "PUT", "/api/rooms/room-kitchen", { on: false }],
+    ["a question", "POST", "/api/command", { text: "list the rooms" }],
+    ["a command it cannot read", "POST", "/api/command", { text: "sing" }],
+  ])("%s leaves the pattern running", async (_name, method, path, body) => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spatial/start", wave);
+    await api.call(method, path, body);
+    expect(api.rig.engine.status()?.stageId).toBe("room-living");
+  });
+
+  test("a typed stop says what it stopped", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spatial/start", wave);
+    expect(await api.read("POST", "/api/command", { text: "stop" })).toMatchObject({ result: { status: "stopped" } });
+    expect(await api.read("POST", "/api/command", { text: "stop" })).toMatchObject({ result: { status: "idle" } });
+  });
+});
+
+function spatialApi() {
+  const rig = createSpatialRig();
+  const spaces = createSpaces({ read: async () => null, write: async () => undefined });
+  async function call(method: string, path: string, body?: unknown): Promise<Response> {
+    const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, spatial: rig.engine, entertainment: rig.entertainment, spaces });
+    if (response === null) throw new Error("not an API route");
+    return response;
+  }
+  return { rig, call, read: async (method: string, path: string, body?: unknown): Promise<any> => (await call(method, path, body)).json() };
+}
+
+const AREA = "5d0c1f3a-6b2e-4c47-9a18-3e7f20b4d601";
+
+function entertainmentApi(ports: Partial<EntertainmentPorts> = {}) {
+  const writes: string[] = [];
+  const packets: Buffer[] = [];
+  const session = fakeSession([]);
+  session.credentials.clientKey = "00112233445566778899aabbccddeeff";
+  session.request = async (call) => {
+    if (call.body !== undefined) writes.push(call.body);
+    const channels = [-1, 1].map((x, channel_id) => ({ channel_id, position: { x, y: 0, z: 0.5 } }));
+    const area = { id: AREA, metadata: { name: "Music area" }, configuration_type: "music", status: "inactive", channels, light_services: [{ rid: "light-a", rtype: "light" }] };
+    return JSON.stringify({ errors: [], data: call.method === "GET" ? [area] : [] });
+  };
+  const entertainment = createEntertainment({
+    openLink: async () => ({ send: (packet) => packets.push(packet), close: async () => undefined }),
+    freeLamps: async () => undefined,
+    now: () => 0,
+    setTimer: () => () => undefined,
+    log: () => undefined,
+    ...ports,
+  });
+  async function call(method: string, path: string, body?: unknown): Promise<Response> {
+    const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => session, entertainment });
+    if (response === null) throw new Error("not an API route");
+    return response;
+  }
+  return { call, writes, packets };
+}
+
+function spacesApi() {
+  const calls: Array<{ method: string; path: string; body?: string }> = [];
+  let stored: Space[] | null = null;
+  const spaces = createSpaces({
+    read: async () => stored,
+    write: async (next) => {
+      stored = next;
+    },
+  });
+  async function call(method: string, path: string, body?: unknown): Promise<Response> {
+    const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => fakeSession(calls), spaces });
+    if (response === null) throw new Error("not an API route");
+    return response;
+  }
+  return { calls, call, list: async () => ((await (await call("GET", "/api/spaces")).json()) as { spaces: Space[] }).spaces };
+}
+
+const bridgeRooms = JSON.stringify({
+  errors: [],
+  data: [
+    {
+      id: "room-kitchen",
+      metadata: { name: "Kitchen" },
+      children: [{ rid: "device-1", rtype: "device" }],
+      services: [{ rid: "group-kitchen", rtype: "grouped_light" }],
+    },
+  ],
+});
+
+const bridgeLights = JSON.stringify({
+  errors: [],
+  data: [
+    {
+      id: "light-a",
+      owner: { rid: "device-1", rtype: "device" },
+      metadata: { name: "Counter" },
+      on: { on: true },
+      dimming: { brightness: 70 },
+    },
+  ],
+});
+
+const bridgeScenes = JSON.stringify({
+  errors: [],
+  data: [
+    {
+      id: "scene-1",
+      metadata: { name: "Energize" },
+      group: { rid: "room-kitchen", rtype: "room" },
+    },
+  ],
+});
+
+const bridgeZigbee = JSON.stringify({
+  errors: [],
+  data: [{ owner: { rid: "device-1", rtype: "device" }, status: "connected" }],
+});
+
+function recall(session: HueSession, body: unknown) {
+  const init = body === undefined ? { method: "POST" } : { method: "POST", body: JSON.stringify(body) };
+  return handleApi(new Request("http://hue.local/api/scenes/scene-1/recall", init), { session: () => session });
+}
+
+function cachedBridge() {
+  const calls: string[] = [];
+  const bodies: string[] = [];
+  const session = createSession(
+    {
+      bridgeHost: "bridge.example",
+      bridgeId: "001788FFFE123456",
+      applicationKey: "secret-application-key",
+      clientKey: "secret-client-key",
+    },
+    async (call) => {
+      calls.push(`${call.method} ${call.path}`);
+      if (call.body !== undefined) bodies.push(call.body);
+      if (call.method === "GET" && call.path === "/clip/v2/resource/room") return bridgeRooms;
+      if (call.method === "GET" && call.path === "/clip/v2/resource/light") return bridgeLights;
+      if (call.method === "GET" && call.path === "/clip/v2/resource/scene") return bridgeScenes;
+      if (call.method === "GET" && call.path === "/clip/v2/resource/zigbee_connectivity") return bridgeZigbee;
+      return JSON.stringify({ errors: [], data: [] });
+    },
+  );
+  return { session, calls, bodies };
+}

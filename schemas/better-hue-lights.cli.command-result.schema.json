@@ -1,0 +1,18 @@
+{
+  "$id": "better-hue-lights.cli.command_result",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["_schema", "kind", "result"],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "const": "better-hue-lights.cli.command_result" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "kind": { "const": "command_result" },
+    "result": {}
+  }
+}

@@ -1,0 +1,277 @@
+import { describe, expect, spyOn, test } from "bun:test";
+import type { House, HouseLight } from "../src/house.ts";
+import { createHouseFeed } from "../src/house-feed.ts";
+import { applyHouseEvents } from "../src/house-events.ts";
+import type { BridgeEvent, BridgeEventHandlers } from "../src/hue-events.ts";
+import { createClock } from "./support/clock.ts";
+
+const lamp: HouseLight = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], reachable: true };
+const start: House = {
+  homeGroupedLightId: null,
+  rooms: [{ id: "room-k", kind: "room", name: "Kitchen", groupedLightId: "group-k", lightIds: ["light-a"] }],
+  lights: [lamp],
+  scenes: [],
+};
+
+describe("house feed", () => {
+  test("a new browser gets the whole house first", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    expect(browser.messages()).toEqual([{ event: "house", data: { ...start, revision: 0 } }]);
+  });
+
+  test("a burst of events becomes one patch per 100 ms", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    for (let step = 1; step <= 25; step += 1) {
+      rig.events({ kind: "light", id: "light-a", brightness: step });
+      await rig.clock.advance(10);
+    }
+    await rig.clock.advance(100);
+    const patches = browser.messages();
+    expect(patches.map((entry) => entry.event)).toEqual(["patch", "patch", "patch"]);
+    expect(patches.at(-1)?.data).toMatchObject({ lights: [{ id: "light-a", brightness: 25 }], scenes: [] });
+  });
+
+  test("every open browser gets the patch", async () => {
+    const rig = createRig();
+    const browsers = [rig.browse(), rig.browse()];
+    await rig.clock.advance(0);
+    for (const browser of browsers) browser.clear();
+    rig.events({ kind: "light", id: "light-a", on: false });
+    await rig.clock.advance(100);
+    expect(browsers.map((browser) => browser.messages().length)).toEqual([1, 1]);
+    expect(rig.connections()).toBe(1);
+  });
+
+  test("an idle stream gets a comment every 25 seconds", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    await rig.clock.advance(75_000);
+    expect(browser.text()).toBe(": keepalive\n\n: keepalive\n\n: keepalive\n\n");
+  });
+
+  test("reconnecting to the bridge rereads it and sends what was missed", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    rig.setBridge({ ...start, lights: [{ ...lamp, on: false }] });
+    rig.reconnect();
+    await rig.clock.advance(100);
+    expect(browser.messages()).toMatchObject([{ event: "patch", data: { lights: [{ id: "light-a", on: false }] } }]);
+  });
+
+  test("an added scene sends the whole house again", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    rig.setBridge({ ...start, scenes: [{ id: "scene-b", name: "New", roomId: "room-k", roomName: "Kitchen", colors: [], allocation: [], brightness: 10, mirek: null, active: false, hasPalette: false, dynamic: false }] });
+    rig.events({ kind: "structure" });
+    await rig.clock.advance(1_000);
+    expect(browser.messages().map((entry) => entry.event)).toEqual(["house"]);
+  });
+
+  test("a room reported off while its lamp shows on rereads the lights", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    rig.setBridge({ ...start, lights: [{ ...lamp, on: false }] });
+    rig.events({ kind: "grouped_light", id: "group-k", on: false });
+    await rig.clock.advance(2_000);
+    expect(rig.lightReads()).toBe(1);
+    expect(browser.messages()).toMatchObject([{ event: "patch", data: { lights: [{ on: false }] } }]);
+  });
+
+  test("a room and its lamps that agree cost no extra read", async () => {
+    const rig = createRig();
+    rig.browse();
+    await rig.clock.advance(0);
+    rig.events({ kind: "grouped_light", id: "group-k", on: false }, { kind: "light", id: "light-a", on: false });
+    await rig.clock.advance(2_000);
+    expect(rig.lightReads()).toBe(0);
+  });
+
+  test("a browser that connects while the bridge is away gets the house once it is back", async () => {
+    const rig = createRig();
+    rig.setBridge(null);
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    expect(browser.messages()).toEqual([]);
+    rig.setBridge(start);
+    rig.reconnect();
+    await rig.clock.advance(100);
+    expect(browser.messages().map((entry) => entry.event)).toEqual(["house"]);
+  });
+
+  test("tells every browser when an effect starts or ends", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    rig.feed.sendAnimation(null);
+    await rig.clock.advance(0);
+    expect(browser.messages().map((entry) => entry.event)).toEqual(["house"]);
+    browser.clear();
+    const activeAnimation = { roomId: "room-k", room: "Kitchen", animation: "tide" as const };
+    rig.feed.sendAnimation(activeAnimation);
+    rig.feed.sendAnimation(null);
+    await rig.clock.advance(0);
+    expect(browser.messages()).toEqual([{ event: "animation", data: { activeAnimation } }, { event: "animation", data: { activeAnimation: null } }]);
+  });
+
+  test("tells every browser about the light pattern", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    const activeSpatial = { stageId: "room-k", stage: "Kitchen", kind: "room" as const, shader: "wave" as const, speed: 1, intensity: 1, mode: "writes" as const, seed: 7, time: 0, lightIds: ["light-a"] };
+    rig.feed.sendSpatial(activeSpatial);
+    rig.feed.sendSpatial(null);
+    await rig.clock.advance(0);
+    expect(browser.messages()).toEqual([{ event: "spatial", data: { activeSpatial } }, { event: "spatial", data: { activeSpatial: null } }]);
+  });
+
+  test("a closed browser stops receiving", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    await browser.close();
+    expect(rig.feed.browsers()).toBe(0);
+    rig.events({ kind: "light", id: "light-a", on: false });
+    await rig.clock.advance(100);
+    expect(browser.messages()).toHaveLength(1);
+  });
+});
+
+describe("a browser whose stream is already closed", () => {
+  const gone = new TypeError("Invalid state: Controller is already closed");
+
+  test("does not keep a message from the browsers after it", async () => {
+    const rig = createRig();
+    const browsers = [rig.browse(), rig.browse(), rig.browse()];
+    await rig.clock.advance(0);
+    for (const browser of browsers) browser.clear();
+    const enqueue = spyOn(ReadableStreamDefaultController.prototype, "enqueue").mockImplementationOnce(() => {
+      throw gone;
+    });
+    try {
+      rig.feed.sendAnimation(null);
+      expect(rig.feed.browsers()).toBe(2);
+      rig.events({ kind: "light", id: "light-a", on: false });
+      await rig.clock.advance(100);
+    } finally {
+      enqueue.mockRestore();
+    }
+    expect(browsers.map((browser) => browser.messages().map(({ event }) => event))).toEqual([[], ["animation", "patch"], ["animation", "patch"]]);
+  });
+
+  test("can be cut off for falling behind", async () => {
+    const rig = createRig();
+    // Nobody reads this one, so its backlog fills up.
+    rig.feed.subscribe();
+    const reading = rig.browse();
+    await rig.clock.advance(0);
+    const close = spyOn(ReadableStreamDefaultController.prototype, "close").mockImplementationOnce(() => {
+      throw gone;
+    });
+    try {
+      for (let sent = 0; sent < 70; sent += 1) {
+        rig.feed.sendAnimation(null);
+        await rig.clock.advance(0);
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      close.mockRestore();
+    }
+    expect(rig.feed.browsers()).toBe(1);
+    expect(reading.messages().filter(({ event }) => event === "animation")).toHaveLength(70);
+  });
+});
+
+/** An in-memory bridge session with the same promises as the real one. */
+function createRig() {
+  const clock = createClock();
+  let bridge: House | null = start;
+  let cached: House | null = null;
+  let revision = 0;
+  let lightReads = 0;
+  let connections = 0;
+  let handlers: BridgeEventHandlers | null = null;
+  const store = (house: House): House => {
+    cached = { ...house, revision };
+    revision += 1;
+    return cached;
+  };
+  const session = {
+    snapshot: async (options?: { fresh?: boolean }) => {
+      if (cached !== null && options?.fresh !== true) return cached;
+      if (bridge === null) throw new Error("bridge is away");
+      return store(bridge);
+    },
+    refreshLights: async () => {
+      lightReads += 1;
+      if (bridge === null) throw new Error("bridge is away");
+      return store(bridge);
+    },
+    applyEvents: (events: readonly BridgeEvent[]) => {
+      if (cached === null) return null;
+      const next = applyHouseEvents(cached, events, new Map());
+      return next === cached ? cached : store(next);
+    },
+  };
+  const feed = createHouseFeed({
+    session: () => session,
+    connect: (given) => {
+      connections += 1;
+      handlers = given;
+    },
+    present: (house) => house,
+    setTimer: clock.setTimer,
+    log: () => undefined,
+  });
+  return {
+    clock,
+    feed,
+    connections: () => connections,
+    lightReads: () => lightReads,
+    setBridge: (house: House | null) => {
+      bridge = house;
+    },
+    events: (...events: BridgeEvent[]) => handlers?.onEvents(events),
+    reconnect: () => handlers?.onConnected(),
+    browse: () => {
+      const reader = feed.subscribe().getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      const pump = async () => {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          text += decoder.decode(value, { stream: true });
+        }
+      };
+      void pump();
+      return {
+        text: () => text,
+        clear: () => {
+          text = "";
+        },
+        close: () => reader.cancel(),
+        messages: () =>
+          text
+            .split("\n\n")
+            .filter((block) => block.startsWith("event: "))
+            .map((block) => {
+              const [event = "", data = ""] = block.split("\n");
+              return { event: event.slice(7), data: JSON.parse(data.slice(6)) as Record<string, unknown> };
+            }),
+      };
+    },
+  };
+}

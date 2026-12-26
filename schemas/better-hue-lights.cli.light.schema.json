@@ -1,0 +1,21 @@
+{
+  "$id": "better-hue-lights.cli.light",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["_schema", "kind", "id", "name", "on", "brightness"],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "const": "better-hue-lights.cli.light" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "kind": { "const": "light" },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "on": { "type": "boolean" },
+    "brightness": { "type": ["number", "null"] }
+  }
+}

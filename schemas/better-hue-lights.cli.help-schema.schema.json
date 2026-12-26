@@ -1,0 +1,20 @@
+{
+  "$id": "better-hue-lights.cli.help_schema",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["_schema", "kind", "command", "output", "errors"],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "const": "better-hue-lights.cli.help_schema" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "kind": { "const": "help_schema" },
+    "command": { "type": "string" },
+    "output": { "type": "string" },
+    "errors": { "type": "array", "items": { "type": "string" } }
+  }
+}

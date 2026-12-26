@@ -1,0 +1,34 @@
+export type BridgeSighting = {
+  name: string;
+  host: string;
+  bridgeId: string;
+  modelId: string;
+};
+
+export type HueCall = {
+  method: "GET" | "POST" | "PUT";
+  host: string;
+  path: string;
+  bridgeId?: string;
+  applicationKey?: string;
+  body?: string;
+};
+
+export type HueResponse = {
+  status: number;
+  body: string;
+};
+
+export type CliDeps = {
+  stdout: (line: string) => void;
+  stderr: (line: string) => void;
+  configDir: string;
+  hostname: string;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  locateBridges: () => Promise<BridgeSighting[]>;
+  request: (call: HueCall) => Promise<HueResponse>;
+  readCredentials: () => string | null;
+  writeCredentials: (text: string) => void;
+  executeText?: (text: string) => Promise<unknown>;
+};
