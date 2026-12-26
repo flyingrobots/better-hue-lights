@@ -1,5 +1,10 @@
 import type { House, HouseLight, HouseRoom, SpaceAction } from "./api";
 
+/** Presets that stay as they are. Sleep is a preset too, but its room and brightness are a matter of taste. */
+export const FIXED_SPACES: readonly string[] = ["awake", "off"];
+/** Spaces that cannot be deleted. */
+export const PRESET_SPACES: readonly string[] = [...FIXED_SPACES, "sleep"];
+
 /** The bridge rounds what it is given, and a lamp reports the nearest value it can reach. */
 const LEVEL_SLACK = 1;
 const MIREK_SLACK = 8;

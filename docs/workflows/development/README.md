@@ -45,6 +45,8 @@ Two tests open a real DTLS link and need OpenSSL 3 or newer. macOS has LibreSSL,
 > [!CAUTION]
 > That server controls your real lights. A click in the development page is a click in your house.
 
+Each screen is a component in `web/src/components/`, and `web/src/App.vue` only picks the one to show. The rules behind the controls are in `web/src/lib/` and need no browser, so put a new rule there, where a test can reach it.
+
 The page uses plain CSS and native controls. Please keep it free of CSS frameworks and component libraries.
 
 ## Find the place for a change
@@ -59,7 +61,8 @@ Most changes touch one source file, its test and one page of documentation.
 | A route | `src/web-api.ts` | `test/web-api.test.ts`, [HTTP API](../../topics/http-api/README.md) |
 | Who may call the API | `src/request-guard.ts` | `test/request-guard.test.ts`, [HTTP API](../../topics/http-api/README.md) |
 | A line of CLI output | `src/messages.ts`, `schemas/` | `test/cli-contract.test.ts`, [command line](../../topics/cli/README.md) |
-| A screen | `web/src/App.vue`, `web/src/lib/` | The matching test, [web app](../../topics/web-app/README.md) and its screenshots |
+| How a screen looks | `web/src/components/` | [Web app](../../topics/web-app/README.md) and its screenshots |
+| When a control may write, and what the page shows meanwhile | `web/src/lib/house-store.ts` | `test/house-store.test.ts`, [web app](../../topics/web-app/README.md) |
 
 _Table 1. Where to start. The server and the page share `src/spatial-shaders.ts`, so a pattern looks the same in both._
 
