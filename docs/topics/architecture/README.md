@@ -34,8 +34,8 @@ The core has no global clock, network or bridge built into its logic. Those come
 | Layer | Where | What it does |
 | --- | --- | --- |
 | Front doors | `src/web-server.ts`, `src/web-api.ts`, `src/cli.ts`, `src/mcp-server.ts` | Take a request, check it, call the core |
-| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts` and others | Decide what should happen to which lamp |
-| Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/locate-bridges.ts` | Talk to the bridge, the disk and the network |
+| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/lamp-owner.ts`, `src/effect-engine.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts` and others | Decide what should happen to which lamp |
+| Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/locate-bridges.ts`, `src/lamp-host.ts` | Talk to the bridge, the disk and the network |
 | Page | `web/src/` | Shows the house and sends requests. It never sees the key |
 
 _Table 1. The layers. A change to a rule belongs in the core, and a change to a protocol belongs at an edge._
@@ -68,6 +68,8 @@ The price is small: if someone else changes the same lamp in that moment, you se
 ## Who may use a lamp
 
 Two things that move the same lamp would fight, so each lamp has one mover at a time. A pattern or an effect ends when you change one of its lamps, and each ends the other. Whatever ends puts its lamps back before the next one begins, so "back" always means the light before all of them.
+
+One module decides this, `src/lamp-owner.ts`, and every change to a lamp goes through it. Changes to different lamps run side by side, and changes to the same lamp run in the order they were asked for. An effect or a pattern waits for the changes that were asked for before it, because it remembers the light it starts from, and the changes asked for after it wait until it has started.
 
 A process that is told to stop ends its effect or pattern first. The web server, the command line and the MCP server share that rule, in `src/shutdown.ts`. A process that is killed outright cannot do it, so its lamps stay as they are.
 

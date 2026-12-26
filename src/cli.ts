@@ -2,16 +2,17 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname as osHostname } from "node:os";
 import { join } from "node:path";
-import { endAnimation, executeCommand, finishAnimation } from "./control.ts";
+import { executeCommand } from "./control.ts";
 import { credentialsPath, defaultConfigDir } from "./config-dir.ts";
-import { openSession } from "./hue-session.ts";
+import { openSession, type HueSession } from "./hue-session.ts";
 import { bridgeConfigSchema, deviceType, parseLightList, parsePairResponse } from "./bridge-payloads.ts";
 import { parseCredentials, serializeCredentials } from "./credentials.ts";
 import { hueRequest } from "./hue-http.ts";
+import { openLamps } from "./lamp-host.ts";
 import { locateBridges } from "./locate-bridges.ts";
 import { schemaRef, type CliMessage, type ErrorMessage } from "./messages.ts";
 import type { BridgeSighting, CliDeps } from "./ports.ts";
-import { shutDownOn } from "./shutdown.ts";
+import { lampStops, shutDownOn } from "./shutdown.ts";
 
 const COMMANDS = ["discover", "pair", "lights", "set", "command"] as const;
 type CommandName = (typeof COMMANDS)[number];
@@ -456,9 +457,11 @@ function fail(deps: CliDeps, human: boolean, code: number, errorCode: string, me
   return code;
 }
 
-export function productionDeps(): CliDeps {
+/** `session` opens the paired bridge. */
+export function productionDeps(session: () => HueSession = openSession): CliDeps {
   const configDir = defaultConfigDir();
   const path = credentialsPath(configDir);
+  const lamps = openLamps();
   return {
     stdout: (line) => {
       process.stdout.write(`${line}\n`);
@@ -481,11 +484,11 @@ export function productionDeps(): CliDeps {
       writeFileSync(path, text, { mode: 0o600 });
       chmodSync(path, 0o600);
     },
-    executeText: async (text) => executeCommand(openSession(path), text),
+    executeText: async (text) => executeCommand(lamps, session(), text),
     finishEffect: () => {
       // The signal only ends the effect. The command is still waiting for it, so it reports a failure and exits by itself.
-      shutDownOn(["SIGINT", "SIGTERM", "SIGHUP"], [endAnimation], { setTimer: () => () => undefined, exit: () => undefined, log: () => undefined });
-      return finishAnimation();
+      shutDownOn(["SIGINT", "SIGTERM", "SIGHUP"], lampStops(lamps), { setTimer: () => () => undefined, exit: () => undefined, log: () => undefined });
+      return lamps.effects.finish();
     },
   };
 }

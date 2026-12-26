@@ -14,9 +14,9 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | --- | --- | --- | --- | --- |
 | MC-01 | A client connects over standard input and output | The six tools are listed | [lists room, scene, animation, and spoken-command tools](../../../test/mcp-stdio.test.ts) | Covered |
 | MC-02 | A tool is called before pairing | An error result that says so | [lists room, scene, animation, and spoken-command tools](../../../test/mcp-stdio.test.ts) | Covered |
-| MC-03 | A room that does not exist | The running effect is left alone | [a room that does not exist leaves the running effect alone](../../../test/control.test.ts) | Covered |
+| MC-03 | A room that does not exist | The running effect is left alone | [an effect in a room that does not exist ends neither the pattern nor the effect](../../../test/lamp-owner.test.ts) | Covered |
 | MC-04 | Two rooms with the same name | Refused | [two rooms of the same name are still refused](../../../test/house.test.ts) | Covered |
-| MC-05 | Stop | The running effect ends | [names the running effect, and nothing once it is stopped, even while its lamps go back](../../../test/control.test.ts) | Covered |
+| MC-05 | Stop | The running effect ends | [is named while it runs, and not once it is stopped, even while its lamps go back](../../../test/effect-engine.test.ts) | Covered |
 | MC-06 | `set_room` or `recall_scene` during an effect in that room | The effect ends first | [%s ends the effect first](../../../test/control.test.ts) | Covered |
 | MC-07 | The agent disconnects during an effect | The lamps go back | [puts its lamps back when the agent disconnects](../../../test/mcp-effect.test.ts) | Covered |
 | MC-08 | The server is told to stop during an effect | The lamps go back | [puts its lamps back on %s](../../../test/mcp-effect.test.ts) | Covered |

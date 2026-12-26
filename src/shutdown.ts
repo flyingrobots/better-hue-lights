@@ -1,5 +1,4 @@
-import type { Entertainment } from "./entertainment.ts";
-import type { SpatialEngine } from "./spatial-engine.ts";
+import type { LampOwner } from "./lamp-owner.ts";
 
 /** Less than the bridge's own request timeout, so that a bridge that is away cannot hold up a restart. */
 const GRACE_MS = 4_000;
@@ -32,12 +31,8 @@ export function shutDownOn(signals: readonly NodeJS.Signals[], stops: ReadonlyAr
 }
 
 /** Everything that has to end so that the lamps go back to how they were. */
-export function lampStops(spatial: Pick<SpatialEngine, "stop">, entertainment: Pick<Entertainment, "stop">, endAnimation: () => Promise<unknown>): Array<() => Promise<unknown>> {
-  return [
-    // In this order, because a pattern whose stream ends first takes its lamps for another app's and does not put them back.
-    () => spatial.stop().finally(() => entertainment.stop()),
-    endAnimation,
-  ];
+export function lampStops(lamps: Pick<LampOwner, "stopStream" | "stopEffect">): Array<() => Promise<unknown>> {
+  return [lamps.stopStream, lamps.stopEffect];
 }
 
 /** Runs the stops side by side, then exits, whether they worked or not. */

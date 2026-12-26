@@ -49,19 +49,19 @@ describe("lamp stops", () => {
   test("end a pattern's stream, then put its lamps back", async () => {
     const rig = createSpatialRig();
     const before = structuredClone(rig.lamps);
-    await rig.engine.start(rig.session, { stage: MIXED_AREA, shader: "wave", speed: 1, intensity: 1 });
+    await rig.owner.startPattern(rig.session, { stage: MIXED_AREA, shader: "wave", speed: 1, intensity: 1 });
     Object.assign(rig.lamps["lamp-a"]!, { brightness: 3, xy: { x: 0.1, y: 0.7 } });
-    await Promise.all(lampStops(rig.engine, rig.entertainment, async () => undefined).map((stop) => stop()));
+    await Promise.all(lampStops(rig.owner).map((stop) => stop()));
     expect(rig.lamps).toEqual(before);
     expect(rig.entertainment.status()).toBeNull();
   });
 
-  test("end a plain stream, and an effect even when the pattern cannot be stopped", async () => {
+  test("end an effect", async () => {
     const rig = createSpatialRig();
-    await rig.entertainment.start(rig.session, MIXED_AREA);
-    let ended = false;
-    const stuck = { stop: () => Promise.reject(new Error("bridge is away")) };
-    await Promise.allSettled(lampStops(stuck, rig.entertainment, async () => void (ended = true)).map((stop) => stop()));
-    expect([rig.entertainment.status(), ended]).toEqual([null, true]);
+    const before = structuredClone(rig.lamps);
+    await rig.owner.startEffect(rig.session, "Living room", "ember");
+    await rig.clock.advance(1_000);
+    await Promise.all(lampStops(rig.owner).map((stop) => stop()));
+    expect(rig.lamps).toEqual(before);
   });
 });

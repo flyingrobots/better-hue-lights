@@ -1,7 +1,9 @@
-import { createEntertainment, type Entertainment } from "../../src/entertainment.ts";
+import type { EffectEngine } from "../../src/effect-engine.ts";
+import type { Entertainment } from "../../src/entertainment.ts";
 import type { Floorplan } from "../../src/floorplan.ts";
 import { createSession, type LiveHueSession } from "../../src/hue-session.ts";
-import { createSpatialEngine, type SpatialEngine } from "../../src/spatial-engine.ts";
+import { wireLamps, type LampOwner } from "../../src/lamp-owner.ts";
+import type { SpatialEngine } from "../../src/spatial-engine.ts";
 import { createClock, type ManualClock } from "./clock.ts";
 
 export const MIXED_AREA = "5d0c1f3a-6b2e-4c47-9a18-3e7f20b4d601";
@@ -29,8 +31,11 @@ const AREAS: Record<string, { name: string; channels: Array<[channel: number, li
 export type SpatialRig = {
   clock: ManualClock;
   session: LiveHueSession;
+  /** The three engines, and the owner that everything outside them has to use. */
   engine: SpatialEngine;
+  effects: EffectEngine;
   entertainment: Entertainment;
+  owner: LampOwner;
   lamps: Record<string, Lamp>;
   /** Everything that reached the bridge or the ports, in order. */
   log: string[];
@@ -63,9 +68,16 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
   const list = (data: unknown[]): string => JSON.stringify({ errors: [], data });
   const ref = (rid: string, rtype: string) => ({ rid, rtype });
   const room = (id: string, name: string, lights: string[]) => ({ id, metadata: { name }, children: lights.map((light) => ref(light, "light")), services: [ref(`group-${id}`, "grouped_light")] });
+  const groups: Record<string, string[]> = {
+    "group-room-living": ["lamp-a", "lamp-b", "lamp-c", "plug-p"],
+    "group-room-kitchen": ["lamp-d"],
+    "group-zone-both": ["lamp-a", "lamp-b", "lamp-d"],
+    "group-home": Object.keys(lamps),
+  };
   const reads: Record<string, () => string> = {
-    room: () => list([room("room-living", "Living room", ["lamp-a", "lamp-b", "lamp-c", "plug-p"]), room("room-kitchen", "Kitchen", ["lamp-d"])]),
-    zone: () => list([room("zone-both", "Both", ["lamp-a", "lamp-b", "lamp-d"])]),
+    room: () => list([room("room-living", "Living room", groups["group-room-living"]!), room("room-kitchen", "Kitchen", groups["group-room-kitchen"]!)]),
+    zone: () => list([room("zone-both", "Both", groups["group-zone-both"]!)]),
+    bridge_home: () => list([{ services: [ref("group-home", "grouped_light")] }]),
     light: () =>
       list(
         Object.entries(lamps).map(([id, { on, brightness, xy, mirek }]) => ({
@@ -129,34 +141,29 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     writes.push({ at: clock.now(), id, body });
     if (options.writeMs !== undefined) await new Promise<void>((resolve) => clock.setTimer(resolve, options.writeMs!));
     if (failing) throw new Error("bridge returned HTTP 503");
-    applyWrite(id, body);
+    for (const lamp of groups[id] ?? [id]) applyWrite(lamp, body);
     return list([]);
   });
 
-  const ports = { now: clock.now, setTimer: clock.setTimer, log: (line: string) => log.push(line) };
-  const entertainment = createEntertainment({
-    ...ports,
+  const { spatial: engine, effects, entertainment, owner } = wireLamps({
+    now: clock.now,
+    setTimer: clock.setTimer,
+    log: (line) => void log.push(line),
+    seed: () => 7,
     openLink: async (_target, onClosed) => {
       if (options.failLink === true) throw new Error("The DTLS handshake timed out");
       drop = onClosed;
       return { send: (packet) => packets.push({ at: clock.now(), packet }), close: async () => void log.push("link closed") };
     },
-    freeLamps: async () => undefined,
-  });
-  const engine = createSpatialEngine({
-    ...ports,
-    entertainment,
     floorplan: {
       read: async () => plan,
       write: async (next) => {
         plan = next;
       },
     },
-    endAnimation: async () => void log.push("end effect"),
-    seed: () => 7,
   });
   return {
-    clock, session, engine, entertainment, lamps, log, writes, packets,
+    clock, session, engine, effects, entertainment, owner, lamps, log, writes, packets,
     plan: () => plan,
     drop: (reason) => drop(reason),
     failWrites: (fail) => {

@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { House } from "../src/house.ts";
-import { endAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
-import { createEntertainment, type EntertainmentPorts } from "../src/entertainment.ts";
 import { createSession, type HueSession } from "../src/hue-session.ts";
+import type { LampOwner, LampPorts } from "../src/lamp-owner.ts";
 import { sceneSignature } from "../src/scene-thumbs.ts";
 import { createSpaces, type Space } from "../src/space-mode.ts";
-import { handleApi } from "../src/web-api.ts";
+import { handleApi as handle, type WebApiDeps } from "../src/web-api.ts";
+import { idleLamps } from "./support/idle-lamps.ts";
 import { createSpatialRig, MIXED_AREA } from "./support/spatial-bridge.ts";
 
 const house: House = {
@@ -33,6 +33,9 @@ const house: House = {
   ],
   scenes: [{ id: "scene-1", name: "Energize", roomId: "room-kitchen", roomName: "Kitchen", colors: [], allocation: [], brightness: 100, mirek: 156, active: false, hasPalette: false, dynamic: false }],
 };
+
+/** A test that does not name the lamps gets some that nothing is moving. */
+const handleApi = (request: Request, deps: Omit<WebApiDeps, "lamps"> & { lamps?: LampOwner }) => handle(request, { lamps: idleLamps(), ...deps });
 
 function fakeSession(calls: Array<{ method: string; path: string; body?: string }>): HueSession {
   return {
@@ -218,22 +221,20 @@ describe("web API", () => {
 
   test("playing a scene dynamically first ends the effect running in its room", async () => {
     const bridge = cachedBridge();
-    await handleApi(
-      new Request("http://hue.local/api/animations", { method: "POST", body: JSON.stringify({ room: "Kitchen", animation: "breathe" }) }),
-      { session: () => bridge.session },
-    );
-    await recall(bridge.session, { dynamic: true });
+    const lamps = idleLamps();
+    await lamps.startEffect(bridge.session, "Kitchen", "breathe");
+    await recall(bridge.session, { dynamic: true }, lamps);
     const puts = bridge.calls.filter((call) => call.startsWith("PUT"));
     expect(puts.length).toBeGreaterThan(1);
     expect(puts.at(-1)).toBe("PUT /clip/v2/resource/scene/scene-1");
-    expect(stopAnimation()).toEqual({ status: "idle" });
+    expect(lamps.effects.status()).toBeNull();
   });
 
   test("the house and both effect routes name the running effect", async () => {
-    const session = () => fakeSession([]);
+    const deps = { session: () => fakeSession([]), lamps: idleLamps() };
     const send = async (path: string, body?: unknown) => {
       const init = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) };
-      const response = await handleApi(new Request(`http://hue.local${path}`, init), { session });
+      const response = await handleApi(new Request(`http://hue.local${path}`, init), deps);
       return ((await response!.json()) as { activeAnimation: unknown }).activeAnimation;
     };
     const running = { roomId: "room-kitchen", room: "Kitchen", animation: "ember" };
@@ -242,7 +243,6 @@ describe("web API", () => {
     expect(await send("/api/house")).toEqual(running);
     expect(await send("/api/animations/stop", {})).toBeNull();
     expect(await send("/api/house")).toBeNull();
-    await stopRoomAnimation(house.rooms[0]);
   });
 
   test("serves the live feed as an unbuffered event stream", async () => {
@@ -430,7 +430,6 @@ describe("spatial API", () => {
     expect(api.rig.engine.status()).toBeNull();
     // Its own restore comes before whatever the request writes.
     expect(api.rig.log.filter((line) => line.startsWith("write") || line.startsWith("start")).slice(0, 3).sort()).toEqual(["write lamp-a", "write lamp-b", "write lamp-c"]);
-    await endAnimation();
   });
 
   test.each([
@@ -456,7 +455,7 @@ describe("spatial API", () => {
     Object.assign(api.rig.lamps["lamp-a"]!, { on: true, brightness: 1 });
     await api.rig.session.refreshLights();
     expect((await api.call("POST", path, body)).status).toBe(200);
-    await endAnimation();
+    await api.rig.effects.stop();
     expect(api.rig.lamps).toEqual(before);
   });
 
@@ -470,8 +469,6 @@ describe("spatial API", () => {
 
 describe("a room effect and other requests", () => {
   const start = (api: ReturnType<typeof spatialApi>, room: string) => api.read("POST", "/api/animations", { room, animation: "ember" });
-
-  afterEach(endAnimation);
 
   // Oracle: the order of the writes. Nothing the effect sends may come after what was asked for.
   test.each([
@@ -488,7 +485,7 @@ describe("a room effect and other requests", () => {
     await start(api, "Living room");
     expect((await api.call(method, path, body)).status).toBe(200);
     expect(phases(api)).toEqual(["step", "restore", "request"]);
-    expect(await endAnimation()).toEqual({ status: "idle" });
+    expect(api.rig.effects.status()).toBeNull();
   });
 
   test.each([
@@ -531,7 +528,7 @@ function spatialApi() {
   const spaces = createSpaces({ read: async () => null, write: async () => undefined });
   async function call(method: string, path: string, body?: unknown): Promise<Response> {
     const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
-    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, spatial: rig.engine, entertainment: rig.entertainment, spaces });
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, lamps: rig.owner, spaces });
     if (response === null) throw new Error("not an API route");
     return response;
   }
@@ -540,7 +537,7 @@ function spatialApi() {
 
 const AREA = "5d0c1f3a-6b2e-4c47-9a18-3e7f20b4d601";
 
-function entertainmentApi(ports: Partial<EntertainmentPorts> = {}) {
+function entertainmentApi(ports: Partial<LampPorts> = {}) {
   const writes: string[] = [];
   const packets: Buffer[] = [];
   const session = fakeSession([]);
@@ -551,17 +548,10 @@ function entertainmentApi(ports: Partial<EntertainmentPorts> = {}) {
     const area = { id: AREA, metadata: { name: "Music area" }, configuration_type: "music", status: "inactive", channels, light_services: [{ rid: "light-a", rtype: "light" }] };
     return JSON.stringify({ errors: [], data: call.method === "GET" ? [area] : [] });
   };
-  const entertainment = createEntertainment({
-    openLink: async () => ({ send: (packet) => packets.push(packet), close: async () => undefined }),
-    freeLamps: async () => undefined,
-    now: () => 0,
-    setTimer: () => () => undefined,
-    log: () => undefined,
-    ...ports,
-  });
+  const lamps = idleLamps({ openLink: async () => ({ send: (packet) => packets.push(packet), close: async () => undefined }), ...ports });
   async function call(method: string, path: string, body?: unknown): Promise<Response> {
     const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
-    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => session, entertainment });
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => session, lamps });
     if (response === null) throw new Error("not an API route");
     return response;
   }
@@ -627,9 +617,9 @@ const bridgeZigbee = JSON.stringify({
   data: [{ owner: { rid: "device-1", rtype: "device" }, status: "connected" }],
 });
 
-function recall(session: HueSession, body: unknown) {
+function recall(session: HueSession, body: unknown, lamps = idleLamps()) {
   const init = body === undefined ? { method: "POST" } : { method: "POST", body: JSON.stringify(body) };
-  return handleApi(new Request("http://hue.local/api/scenes/scene-1/recall", init), { session: () => session });
+  return handleApi(new Request("http://hue.local/api/scenes/scene-1/recall", init), { session: () => session, lamps });
 }
 
 function cachedBridge() {

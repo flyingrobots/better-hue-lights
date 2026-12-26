@@ -1,4 +1,4 @@
-import type { ActiveAnimation } from "./control.ts";
+import type { ActiveAnimation } from "./effect-engine.ts";
 import type { House } from "./house.ts";
 import { diffHouse, groupsDisagree } from "./house-events.ts";
 import type { BridgeEvent, BridgeEventHandlers } from "./hue-events.ts";

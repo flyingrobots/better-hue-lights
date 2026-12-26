@@ -1,15 +1,14 @@
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { serveApp } from "./app-files.ts";
-import { activeAnimation, endAnimation, onAnimationChange } from "./control.ts";
 import { createHouseFeed } from "./house-feed.ts";
 import { subscribeBridgeEvents } from "./hue-events.ts";
 import { openHueStream } from "./hue-http.ts";
 import { openSession, type LiveHueSession } from "./hue-session.ts";
+import { openLamps } from "./lamp-host.ts";
 import { writeResponse } from "./node-response.ts";
 import { parseAllowedHosts } from "./request-guard.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
-import { bridgeEntertainment, bridgeSpatial } from "./spatial-host.ts";
 import { handleApi, publicHouse } from "./web-api.ts";
 
 const host = process.env.BETTER_HUE_LIGHTS_HOST ?? "127.0.0.1";
@@ -18,6 +17,7 @@ const allowedHosts = parseAllowedHosts(process.env.BETTER_HUE_LIGHTS_ALLOWED_HOS
 const dist = join(import.meta.dirname, "..", "web", "dist");
 
 let session: LiveHueSession | null = null;
+const lamps = openLamps();
 
 function currentSession(): LiveHueSession {
   if (session === null) session = openSession();
@@ -43,21 +43,21 @@ const feed = createHouseFeed({
       handlers,
     );
   },
-  present: (house) => publicHouse(house, bridgeSpatial.status()),
+  present: (house) => publicHouse(house, lamps),
   setTimer,
   log: console.error,
 });
 
-onAnimationChange(() => feed.sendAnimation(activeAnimation()));
-bridgeSpatial.onChange(() => feed.sendSpatial(bridgeSpatial.status()));
+lamps.effects.onChange(() => feed.sendAnimation(lamps.effects.status()));
+lamps.spatial.onChange(() => feed.sendSpatial(lamps.spatial.status()));
 
 // Not SIGHUP, because handling it would end a server that was started with nohup.
-shutDownOn(["SIGTERM", "SIGINT"], lampStops(bridgeSpatial, bridgeEntertainment, endAnimation));
+shutDownOn(["SIGTERM", "SIGINT"], lampStops(lamps));
 
 const server = createServer(async (req, res) => {
   try {
     const request = await toRequest(req);
-    const api = await handleApi(request, { session: currentSession, events: feed.subscribe, allowedHosts });
+    const api = await handleApi(request, { session: currentSession, lamps, events: feed.subscribe, allowedHosts });
     const response = api ?? (await serveApp(request, dist));
     await writeResponse(res, response);
   } catch (error) {

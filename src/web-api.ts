@@ -1,16 +1,17 @@
 import { z } from "zod";
-import { ANIMATIONS, interpretCommand, type AnimationName, type Command } from "./command.ts";
-import { activeAnimation, endAnimation, executeParsed, startAnimation, stopRoomAnimation, type ActiveAnimation } from "./control.ts";
-import { MAX_CHANNELS, MAX_LEVEL, type Entertainment } from "./entertainment.ts";
+import { ANIMATIONS, type AnimationName } from "./command.ts";
+import { executeCommand } from "./control.ts";
+import type { ActiveAnimation } from "./effect-engine.ts";
+import { MAX_CHANNELS, MAX_LEVEL } from "./entertainment.ts";
 import { positionsSchema } from "./floorplan.ts";
-import { resolveRoom, type House, type HouseScene } from "./house.ts";
+import type { House, HouseScene } from "./house.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
+import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature, thumbUrl } from "./scene-thumbs.ts";
 import { lightPatchSchema, recallSceneById, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
 import { refusal } from "./request-guard.ts";
 import { applySpace, createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
-import type { SpatialEngine, SpatialStatus } from "./spatial-engine.ts";
-import { bridgeEntertainment, bridgeSpatial } from "./spatial-host.ts";
+import type { SpatialStatus } from "./spatial-engine.ts";
 import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS } from "./spatial-shaders.ts";
 
 const commandSchema = z.object({
@@ -49,12 +50,10 @@ const idPattern = /^[A-Za-z0-9-]+$/;
 
 export type WebApiDeps = {
   session: () => HueSession;
+  /** Everything that changes a lamp goes through it. */
+  lamps: LampOwner;
   /** Left out, spaces come from `spaces.json` in the config folder. */
   spaces?: Spaces;
-  /** Left out, streams go to the paired bridge. */
-  entertainment?: Entertainment;
-  /** Left out, light patterns run on the paired bridge. */
-  spatial?: SpatialEngine;
   ensureThumb?: (scene: HouseScene) => Promise<string>;
   /** Opens one browser's live feed. Throws when no bridge is paired. */
   events?: () => ReadableStream<Uint8Array>;
@@ -79,9 +78,8 @@ export async function handleApi(request: Request, deps: WebApiDeps): Promise<Res
 
 async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Response> {
   const spaces = deps.spaces ?? storedSpaces;
-  const entertainment = deps.entertainment ?? bridgeEntertainment;
-  const spatial = deps.spatial ?? bridgeSpatial;
-  const shown = (house: House): PublicHouse => publicHouse(house, spatial.status());
+  const { lamps } = deps;
+  const shown = (house: House): PublicHouse => publicHouse(house, lamps);
   if (request.method === "GET" && url.pathname === "/api/house") {
     const house = await deps.session().snapshot({ fresh: true });
     return json(shown(house));
@@ -100,8 +98,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const house = await session.snapshot();
     if (!house.lights.some((light) => light.id === lightId)) throw new Error("no light matches that id");
-    await freeLamps(spatial, [lightId]);
-    const warnings = await writeLight(session, lightId, patch);
+    const warnings = await lamps.write([lightId], () => writeLight(session, lightId, patch));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 
@@ -111,8 +108,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const body = roomRestoreSchema.parse(await readJson(request));
     const session = deps.session();
     const house = await session.snapshot();
-    await freeLamps(spatial, lightIdsIn(house, roomId));
-    const warnings = await restoreRoomLights(session, house, roomId, body.lights);
+    const warnings = await lamps.write(lightIdsIn(house, roomId), () => restoreRoomLights(session, house, roomId, body.lights));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 
@@ -122,8 +118,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const patch = roomPatchSchema.parse(await readJson(request));
     const session = deps.session();
     const house = await session.snapshot();
-    await freeLamps(spatial, lightIdsIn(house, roomId));
-    const warnings = await writeRoom(session, house, roomId, patch);
+    const warnings = await lamps.write(lightIdsIn(house, roomId), () => writeRoom(session, house, roomId, patch));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 
@@ -154,8 +149,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const house = await session.snapshot();
     const roomId = house.scenes.find((scene) => scene.id === sceneId)?.roomId ?? null;
-    await freeLamps(spatial, lightIdsIn(house, roomId));
-    const recalled = await recallSceneById(session, house, sceneId, dynamic);
+    const recalled = await lamps.write(lightIdsIn(house, roomId), () => recallSceneById(session, house, sceneId, dynamic));
     return json({ ok: true, warnings: [], ...recalled, house: shown(await session.refreshLights(sceneId, dynamic)) });
   }
 
@@ -177,9 +171,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const house = await session.snapshot();
     const space = (await spaces.list(house)).find((candidate) => candidate.id === spaceId);
     if (space === undefined) throw new Error("no space matches that id");
-    await spatial.stop();
-    await endAnimation();
-    const warnings = await applySpace(session, house, space);
+    const warnings = await lamps.write("all", () => applySpace(session, house, space));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 
@@ -192,61 +184,49 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   if (request.method === "POST" && url.pathname === "/api/command") {
     const body = commandSchema.parse(await readJson(request));
     const session = deps.session();
-    const house = await session.snapshot();
-    const command = interpretCommand(body.text, house);
-    const patternStopped = await makeWay(spatial, house, command);
-    // An effect remembers the light it starts from, which must not be a color of the pattern it ended.
-    const done = await executeParsed(session, patternStopped ? await session.refreshLights() : house, command);
-    const result = patternStopped && command.kind === "stop_animation" ? { status: "stopped" } : done;
+    const result = await executeCommand(lamps, session, body.text);
     return json({ ok: true, result: summarize(result), house: shown(await session.refreshLights()) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/animations") {
     const body = animationSchema.parse(await readJson(request));
-    const session = deps.session();
-    // Read after the stop, because the effect remembers this light, which must not be a color of the pattern.
-    const house = (await spatial.stop()).status === "stopped" ? await session.refreshLights() : await session.snapshot();
-    const started = startAnimation(session, house, body.room, body.animation);
-    return json({ ok: true, ...started, activeAnimation: activeAnimation() });
+    const started = await lamps.startEffect(deps.session(), body.room, body.animation);
+    return json({ ok: true, ...started, activeAnimation: lamps.effects.status() });
   }
 
   if (request.method === "POST" && url.pathname === "/api/animations/stop") {
     const session = deps.session();
-    const stopped = await endAnimation();
-    return json({ ok: true, ...stopped, activeAnimation: activeAnimation(), house: shown(await session.refreshLights()) });
+    const stopped = await lamps.stopEffect();
+    return json({ ok: true, ...stopped, activeAnimation: lamps.effects.status(), house: shown(await session.refreshLights()) });
   }
 
   if (request.method === "GET" && url.pathname === "/api/entertainment") {
     const areas = await fetchEntertainmentAreas(deps.session());
-    return json({ areas, stream: entertainment.status() });
+    return json({ areas, stream: lamps.stream.status() });
   }
 
   if (request.method === "POST" && url.pathname === "/api/entertainment/start") {
     const { area, channels } = entertainmentStartSchema.parse(await readJson(request));
-    await spatial.stop();
-    return json({ ok: true, stream: await entertainment.start(deps.session(), area, channels) });
+    return json({ ok: true, stream: await lamps.startStream(deps.session(), area, channels) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/entertainment/stop") {
-    // The engine puts the lamps back as well.
-    const { status } = await spatial.stop();
-    const plain = await entertainment.stop();
-    return json({ ok: true, status: status === "stopped" ? status : plain.status, stream: entertainment.status() });
+    return json({ ok: true, ...(await lamps.stopStream()), stream: lamps.stream.status() });
   }
 
   if (request.method === "GET" && url.pathname === "/api/spatial") {
-    const stages = await spatial.stages(deps.session());
-    return json({ stages, running: spatial.status() });
+    const stages = await lamps.spatial.stages(deps.session());
+    return json({ stages, running: lamps.spatial.status() });
   }
 
   if (request.method === "POST" && url.pathname === "/api/spatial/start") {
     const settings = spatialStartSchema.parse(await readJson(request));
-    return json({ ok: true, running: await spatial.start(deps.session(), settings) });
+    return json({ ok: true, running: await lamps.startPattern(deps.session(), settings) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/spatial/stop") {
     const session = deps.session();
-    const stopped = await spatial.stop();
+    const stopped = await lamps.stopPattern();
     return json({ ok: true, ...stopped, house: shown(await session.refreshLights()) });
   }
 
@@ -254,38 +234,14 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   if (request.method === "PUT" && floorplanMatch?.[1] !== undefined) {
     const stageId = decodeId(floorplanMatch[1]);
     const { points } = floorplanSaveSchema.parse(await readJson(request));
-    return json({ ok: true, stage: await spatial.place(deps.session(), stageId, points) });
+    return json({ ok: true, stage: await lamps.spatial.place(deps.session(), stageId, points) });
   }
 
   if (request.method === "DELETE" && floorplanMatch?.[1] !== undefined) {
-    return json({ ok: true, stage: await spatial.place(deps.session(), decodeId(floorplanMatch[1]), null) });
+    return json({ ok: true, stage: await lamps.spatial.place(deps.session(), decodeId(floorplanMatch[1]), null) });
   }
 
   return json({ error: "no such route" }, 404);
-}
-
-/** Ends the pattern or the effect that uses any of these lamps, so that a write to them lasts. */
-async function freeLamps(spatial: SpatialEngine, lightIds: readonly string[]): Promise<void> {
-  await spatial.release(lightIds);
-  await stopRoomAnimation({ lightIds: [...lightIds] });
-}
-
-/** Ends the light pattern where this command needs its lamps. True when one was running there. Commands end effects themselves. */
-async function makeWay(spatial: SpatialEngine, house: House, command: Command): Promise<boolean> {
-  switch (command.kind) {
-    case "describe_house":
-      return false;
-    case "set_room":
-    case "recall_scene":
-      return (await spatial.release(resolveRoom(command.room, house).lightIds)).status === "stopped";
-    case "animate_room":
-    case "stop_animation":
-      return (await spatial.stop()).status === "stopped";
-    default: {
-      const exhaustive: never = command;
-      throw new Error(`unknown command ${String(exhaustive)}`);
-    }
-  }
 }
 
 function lightIdsIn(house: House, roomId: string | null): string[] {
@@ -294,11 +250,11 @@ function lightIdsIn(house: House, roomId: string | null): string[] {
 
 export type PublicHouse = House & { activeAnimation: ActiveAnimation | null; activeSpatial: SpatialStatus | null };
 
-export function publicHouse(house: House, activeSpatial: SpatialStatus | null): PublicHouse {
+export function publicHouse(house: House, { effects, spatial }: Pick<LampOwner, "effects" | "spatial">): PublicHouse {
   return {
     ...house,
-    activeAnimation: activeAnimation(),
-    activeSpatial,
+    activeAnimation: effects.status(),
+    activeSpatial: spatial.status(),
     scenes: house.scenes.map((scene) => ({ ...scene, thumbUrl: thumbUrl(scene) })),
   };
 }

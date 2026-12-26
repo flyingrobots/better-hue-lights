@@ -3,6 +3,7 @@ import type { House } from "../src/house.ts";
 import type { HueSession } from "../src/hue-session.ts";
 import { parseAllowedHosts } from "../src/request-guard.ts";
 import { handleApi } from "../src/web-api.ts";
+import { idleLamps } from "./support/idle-lamps.ts";
 
 const lamp = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable" as const, gamut: null, gamutType: null, effects: [], reachable: true };
 const house: House = {
@@ -30,6 +31,7 @@ async function send(base: string, origin: string | null, options: { path?: strin
   const { allowedHosts } = options;
   const response = await handleApi(new Request(`${base}${options.path ?? "/api/command"}`, { ...init, headers }), {
     session: () => session,
+    lamps: idleLamps(),
     ...(allowedHosts === undefined ? {} : { allowedHosts }),
   });
   const body = (await response!.json()) as { error?: string };

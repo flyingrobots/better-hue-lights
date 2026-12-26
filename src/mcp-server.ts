@@ -2,26 +2,21 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 import { ANIMATIONS } from "./command.ts";
-import {
-  endAnimation,
-  executeCommand,
-  recallScene,
-  setRoom,
-  startAnimation,
-} from "./control.ts";
+import { executeCommand, recallScene, setRoom } from "./control.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
-import { resolveRoom } from "./house.ts";
-import { shutDownOn } from "./shutdown.ts";
+import { openLamps } from "./lamp-host.ts";
+import type { LampOwner } from "./lamp-owner.ts";
+import { lampStops, shutDownOn } from "./shutdown.ts";
 
 /** Serves one agent over standard input and output until it leaves. */
-export function serveHue(open: () => HueSession = openSession): void {
-  void serveStdio(() => createHueServer(open));
-  const end = shutDownOn(["SIGTERM", "SIGINT", "SIGHUP"], [endAnimation]);
+export function serveHue(open: () => HueSession = openSession, lamps: LampOwner = openLamps()): void {
+  void serveStdio(() => createHueServer(open, lamps));
+  const end = shutDownOn(["SIGTERM", "SIGINT", "SIGHUP"], lampStops(lamps));
   // An agent leaves by closing standard input, and its client kills this process a few seconds later.
   process.stdin.once("end", end);
 }
 
-function createHueServer(open: () => HueSession): McpServer {
+function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
   const server = new McpServer({ name: "better-hue-lights", version: "0.1.0" });
 
   server.registerTool(
@@ -48,7 +43,7 @@ function createHueServer(open: () => HueSession): McpServer {
       textResult(
         await withSession(open, async (session) => {
           const house = await session.snapshot();
-          return setRoom(session, house, room, on, brightness);
+          return setRoom(lamps, session, house, room, on, brightness);
         }),
       ),
   );
@@ -66,7 +61,7 @@ function createHueServer(open: () => HueSession): McpServer {
       textResult(
         await withSession(open, async (session) => {
           const house = await session.snapshot();
-          return recallScene(session, house, scene, room);
+          return recallScene(lamps, session, house, scene, room);
         }),
       ),
   );
@@ -81,13 +76,7 @@ function createHueServer(open: () => HueSession): McpServer {
       }),
     },
     async ({ room, animation }) =>
-      textResult(
-        await withSession(open, async (session) => {
-          const house = await session.snapshot();
-          resolveRoom(room, house);
-          return startAnimation(session, house, room, animation);
-        }),
-      ),
+      textResult(await withSession(open, (session) => lamps.startEffect(session, room, animation))),
   );
 
   server.registerTool(
@@ -96,7 +85,7 @@ function createHueServer(open: () => HueSession): McpServer {
       description: "Stop the running room animation and restore the previous light state.",
       inputSchema: z.object({}),
     },
-    async () => textResult(await endAnimation()),
+    async () => textResult(await lamps.stopEffect()),
   );
 
   server.registerTool(
@@ -108,7 +97,7 @@ function createHueServer(open: () => HueSession): McpServer {
         text: z.string().describe("The words the person said or typed"),
       }),
     },
-    async ({ text }) => textResult(await withSession(open, (session) => executeCommand(session, text))),
+    async ({ text }) => textResult(await withSession(open, (session) => executeCommand(lamps, session, text))),
   );
 
   return server;

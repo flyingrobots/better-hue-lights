@@ -167,10 +167,13 @@ describe("spatial engine without an area", () => {
 describe("spatial engine and everything else", () => {
   test("ends an effect before it looks at the lamps", async () => {
     const rig = createSpatialRig();
-    await rig.session.snapshot();
+    const house = await rig.session.snapshot();
+    await rig.effects.start(rig.session, house, "Kitchen", "ember");
+    await rig.clock.advance(100);
     rig.log.length = 0;
     await rig.engine.start(rig.session, settings(MIXED_AREA));
-    expect(rig.log).toEqual(["end effect", "read lights", "start Music area"]);
+    expect(rig.effects.status()).toBeNull();
+    expect(rig.log).toEqual(["write lamp-d", "read lights", "start Music area"]);
   });
 
   test("another stage starts after the first one's lamps are back", async () => {
