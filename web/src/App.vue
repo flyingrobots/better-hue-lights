@@ -1495,9 +1495,9 @@ onUnmounted(() => {
 
     <section v-else class="stack" aria-label="Settings">
       <div class="callout" :class="{ calm: !problem }">
-        <h2 v-if="problem"><span class="nums">{{ silentLights.length }}</span> lights are not answering Zigbee</h2>
+        <h2 v-if="problem"><span class="nums">{{ silentLights.length }}</span> {{ silentLights.length === 1 ? "light is" : "lights are" }} not answering Zigbee</h2>
         <h2 v-else>Every light is answering</h2>
-        <p v-if="problem" class="muted">The bridge keeps the last requested state. Those bulbs may not change until they reconnect.</p>
+        <p v-if="problem" class="muted">The bridge keeps the last requested state. A silent bulb may not change until it reconnects.</p>
         <p v-else class="muted">No Zigbee problems are reported right now.</p>
         <ul v-if="problem" class="silent-grid">
           <li v-for="light in silentLights" :key="light.id">

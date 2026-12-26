@@ -343,7 +343,7 @@ function emitHelp(deps: CliDeps, human: boolean, command: string | null): void {
   const topic = command ?? "better-hue-lights";
   if (human) {
     deps.stdout("better-hue-lights controls a Philips Hue bridge on the local network.");
-    deps.stdout("Usage: better-hue-lights [--human] [--schema] <discover|pair|lights|set> [options]");
+    deps.stdout(`Usage: better-hue-lights [--human] [--schema] <${COMMANDS.join("|")}> [options]`);
     deps.stdout("discover                 find bridges with mDNS");
     deps.stdout("pair [--bridge HOST]     wait for the link button, store the key, then exit 0");
     deps.stdout("lights                   list lights");
@@ -357,7 +357,7 @@ function emitHelp(deps: CliDeps, human: boolean, command: string | null): void {
     kind: "help",
     command: topic,
     summary: "Control a Philips Hue bridge on the local network.",
-    usage: "better-hue-lights [--human] <discover|pair|lights|set>",
+    usage: `better-hue-lights [--human] <${COMMANDS.join("|")}>`,
   });
   emit(deps, false, {
     _schema: schemaRef("better-hue-lights.cli.help_schema"),
@@ -378,6 +378,8 @@ function outputSchemaFor(command: string | null): string {
       return "better-hue-lights.cli.light";
     case "set":
       return "better-hue-lights.cli.light_set";
+    case "command":
+      return "better-hue-lights.cli.command_result";
     default:
       return "better-hue-lights.cli.help";
   }
@@ -393,6 +395,7 @@ function emitSchema(deps: CliDeps, human: boolean): void {
     "better-hue-lights.cli.paired.schema.json",
     "better-hue-lights.cli.light.schema.json",
     "better-hue-lights.cli.light-set.schema.json",
+    "better-hue-lights.cli.command-result.schema.json",
     "better-hue-lights.cli.error.schema.json",
   ];
   for (const name of names) {

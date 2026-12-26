@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "../src/cli.ts";
@@ -131,6 +131,29 @@ describe("CLI output contract", () => {
     expect(code).toBe(0);
     expect(stdout.join("\n")).toContain("better-hue-lights");
     expect(() => JSON.parse(stdout[0] ?? "")).toThrow();
+  });
+
+  test("both forms of help name every command in the usage", async () => {
+    const machine = memoryDeps();
+    await runCli(["--help"], machine.deps);
+    const human = memoryDeps();
+    await runCli(["--human", "--help"], human.deps);
+    const usage = "<discover|pair|lights|set|command>";
+    expect((JSON.parse(machine.stdout[0] ?? "") as { usage?: string }).usage).toContain(usage);
+    expect(human.stdout[1]).toContain(usage);
+  });
+
+  test("help for command names the schema of its result", async () => {
+    const { deps, stdout } = memoryDeps();
+    await runCli(["command", "--help"], deps);
+    expect((JSON.parse(stdout[1] ?? "") as { output?: string }).output).toBe("better-hue-lights.cli.command_result");
+  });
+
+  test("--schema prints every schema file", async () => {
+    const { deps, stdout } = memoryDeps();
+    expect(await runCli(["--schema"], deps)).toBe(0);
+    expect(stdout.length).toBe(readdirSync(join(import.meta.dir, "..", "schemas")).length);
+    expect(stdout.map((line) => (JSON.parse(line) as { document: { $id: string } }).document.$id)).toContain("better-hue-lights.cli.command_result");
   });
 
   test("unknown command exits 2 with a schema error line", async () => {
