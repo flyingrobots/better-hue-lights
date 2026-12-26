@@ -1,11 +1,10 @@
-import { clipWarnings } from "./clip-result.ts";
 import { createClipPainter } from "./clip-painter.ts";
 import { MAX_LEVEL, type Entertainment } from "./entertainment.ts";
 import { buildStages, type Floorplan, type Stage } from "./floorplan.ts";
 import type { EntertainmentArea, HouseLight } from "./house.ts";
 import { fetchChannelLights, fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { JsonFile } from "./json-file.ts";
-import { restoreBody } from "./light-write.ts";
+import { messageOf, restoreLamps, unique, type MotionStop } from "./lamp-restore.ts";
 import { evaluateShader, timeAt, type Point, type Rgb, type ShaderClock, type SpatialShader } from "./spatial-shaders.ts";
 
 const RESTORE_FADE_MS = 400;
@@ -31,8 +30,6 @@ export type SpatialStatus = Omit<SpatialSettings, "stage"> & {
   lightIds: string[];
 };
 
-export type SpatialStop = { status: "stopped" | "idle"; warnings: string[] };
-
 export type SpatialSession = Pick<HueSession, "credentials" | "request" | "snapshot" | "refreshLights">;
 
 export type SpatialPorts = {
@@ -52,9 +49,9 @@ export type SpatialEngine = {
   /** Runs until it is stopped. Starting again on the same stage only changes the settings. */
   start: (session: SpatialSession, settings: SpatialSettings) => Promise<SpatialStatus>;
   /** Puts the lamps back to how they were before the start. */
-  stop: () => Promise<SpatialStop>;
+  stop: () => Promise<MotionStop>;
   /** Stops the pattern if it uses any of these lights, so that a write to them lasts. */
-  release: (lightIds: readonly string[]) => Promise<SpatialStop>;
+  release: (lightIds: readonly string[]) => Promise<MotionStop>;
   /** Moves these dots, or with null puts every dot of the stage back to where it started. */
   place: (session: SpatialSession, stageId: string, positions: Record<string, Point> | null) => Promise<Stage>;
   status: () => SpatialStatus | null;
@@ -124,7 +121,7 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
       run.end = stage.mode === "stream" ? await openStream(run, stage) : openPainter(run, stage, run.before);
     } catch (error) {
       running = null;
-      await restore(run);
+      await restoreLamps(session, run.before, RESTORE_FADE_MS);
       throw error;
     }
     announce();
@@ -182,33 +179,20 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
     return stage.points.map((point) => evaluateShader(settings.shader, point, time, { intensity: settings.intensity, seed }));
   }
 
-  async function halt(): Promise<SpatialStop> {
+  async function halt(): Promise<MotionStop> {
     const run = running;
     if (run === null) return { status: "idle", warnings: [] };
     running = null;
     announce();
-    const warnings: string[] = [];
+    const problems: string[] = [];
     try {
       await run.end();
     } catch (error) {
-      warnings.push(messageOf(error));
+      problems.push(messageOf(error));
     }
-    warnings.push(...(await restore(run)));
+    const warnings = unique([...problems, ...(await restoreLamps(run.session, run.before, RESTORE_FADE_MS))]);
     for (const warning of warnings) ports.log(`after ${run.settings.shader} in ${run.stage.name}: ${warning}`);
     return { status: "stopped", warnings };
-  }
-
-  async function restore({ session, before }: Running): Promise<string[]> {
-    const results = await Promise.all(before.map(async (light) => {
-      try {
-        const answer = await session.request({ method: "PUT", path: `/clip/v2/resource/light/${light.id}`, body: restoreBody(light, RESTORE_FADE_MS) });
-        // A lamp that was silent all along has nothing new to report.
-        return light.reachable === false ? [] : clipWarnings(answer);
-      } catch (error) {
-        return [messageOf(error)];
-      }
-    }));
-    return results.flat();
   }
 
   function statusOf({ stage, settings, seed, clock }: Running): SpatialStatus {
@@ -254,8 +238,4 @@ function findStage(stages: readonly Stage[], id: string): Stage {
 function sameDots(a: Stage, b: Stage): boolean {
   const key = ({ id, areaId, points }: Stage): string => JSON.stringify([id, areaId, points.map((point) => [point.id, point.channelId])]);
   return key(a) === key(b);
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

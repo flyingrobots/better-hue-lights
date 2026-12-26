@@ -30,6 +30,14 @@ describe("the Stop button of an effect", () => {
     expect([running(rig), rig.control.store.house.value?.lights]).toEqual([null, pageHouse().lights]);
   });
 
+  test("says so when a lamp did not go back", async () => {
+    const rig = await breathing();
+    const stopped = rig.control.moving.stopEffect();
+    rig.open()[0]?.answer(["sink may not have followed"]);
+    expect(await stopped).toBe(true);
+    expect(rig.told).toEqual(["sink may not have followed"]);
+  });
+
   test("is done with the answer, without waiting for the live stream to say so", async () => {
     const rig = await breathing();
     rig.connect();

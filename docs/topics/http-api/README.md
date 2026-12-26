@@ -31,7 +31,7 @@ _Table 1. Status codes. A `400` can be the bridge's fault, so read the text._
 
 Two checks keep other websites away from your lights. If a request has an `Origin` header, as every write from a browser does, it must name the address that the server was asked for. The server also answers only to IP addresses, names without a dot, names that end in `.local` or `.ts.net`, and the names in [`BETTER_HUE_LIGHTS_ALLOWED_HOSTS`](../deployment/README.md#settings). A script that sends no `Origin` passes the first check, so these checks do not replace a private network.
 
-A write, a scene and a typed command answer with `{ok, warnings, house}`. A warning means that the bridge stored the change but a lamp may not have followed, for example because it has no power. The routes are for this app's own page and can change between versions.
+A write, a scene, a typed command and the stop of an effect or a pattern answer with `{ok, warnings, house}`. A warning means that the bridge stored the change but a lamp may not have followed, for example because it has no power. If the request ended an effect or a pattern, `warnings` also names each problem with putting its lamps back. The routes are for this app's own page and can change between versions.
 
 ## House
 
@@ -145,7 +145,7 @@ A stage is a set of lamps that a [pattern](../light-patterns/README.md) can cros
 | --- | --- |
 | `GET /api/spatial` | Lists the `stages` with their dots and mode, and the `running` pattern or null |
 | `POST /api/spatial/start` with `{stage, shader, speed?, intensity?}` | Starts a pattern, or changes the one on that stage |
-| `POST /api/spatial/stop` | Stops it and puts the lamps back |
+| `POST /api/spatial/stop` | Stops it, waits until the lamps are back, and returns the house |
 | `PUT /api/floorplan/:id` with `{points: {"dot ID": {x, y}}}` | Moves dots |
 | `DELETE /api/floorplan/:id` | Puts the dots back to where they started |
 
@@ -165,7 +165,7 @@ These routes hold plain colors on an area. Read [entertainment streaming](../ent
 
 _Table 9. Entertainment routes. A channel is `{channelId, r, g, b}` with levels from 0 to 65535._
 
-A stop also ends a light pattern, if that is what is streaming.
+A stop also ends a light pattern, if that is what is streaming. The answer then has the `warnings` of its lamps.
 
 ## Live events
 

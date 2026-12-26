@@ -261,10 +261,10 @@ export async function startAnimation(room: string, animation: string): Promise<A
 }
 
 /** Answers with the house as it was before the effect. */
-export async function stopAnimation(): Promise<{ house: House }> {
+export async function stopAnimation(): Promise<WriteResult> {
   const response = await fetch("/api/animations/stop", { method: "POST" });
   if (!response.ok) throw new Error(await readError(response));
-  return (await response.json()) as { house: House };
+  return (await response.json()) as WriteResult;
 }
 
 export async function fetchStages(): Promise<Stage[]> {

@@ -52,7 +52,7 @@ Five effects are built in, and they work in any room or zone that has a lamp.
 
 _Table 1. The effects. For patterns that know where each lamp is, use [light patterns](../light-patterns/README.md)._
 
-An effect turns every lamp in the room on. One runs at a time, for 24 steps of about 900 ms, then the lamps go back to how they were, including the ones that were off. **Stop** ends it early. If you start a second effect, it waits for the first one's lamps, and Stop then returns to the light before both.
+An effect turns every lamp in the room on. One runs at a time, for 24 steps of about 900 ms, then the lamps go back to how they were, including the ones that were off. **Stop** ends it early. If you start a second effect, it waits for the first one's lamps, and Stop then returns to the light before both. If a lamp does not go back, the others still do, and the page says what went wrong.
 
 An effect also ends when you change one of its lamps, its room or a zone that shares a lamp, or when you play a scene there, apply a Space or start a light pattern. The lamps go back first, and then your change follows and stays. A change in another room leaves the effect running.
 

@@ -35,6 +35,9 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | SE-21 | Stop is pressed while another change waits for its answer | The effect ends at once | [works while a write to the same lamps has no answer yet](../../../test/moving-light.test.ts) and [works while a color is dragged](../../../test/moving-light.test.ts) | Covered |
 | SE-22 | The server cannot stop the effect | The page says so, and Stop can be pressed again | [says so when the server refuses, and can be pressed again](../../../test/moving-light.test.ts) | Covered |
 | SE-23 | The bridge stops answering | The effect ends and the server keeps running | [ends without an unhandled error when the bridge stops answering](../../../test/effect-engine.test.ts) and [ends when the bridge fails in the middle of a step, and still puts every lamp back](../../../test/effect-engine.test.ts) | Covered |
+| SE-24 | A lamp does not go back after an effect | The others do, and whoever stopped it is told | [says which problem each lamp had, and still puts the others back](../../../test/effect-engine.test.ts) and [says it once when the bridge stops answering during the restore](../../../test/effect-engine.test.ts) and [says nothing about a lamp that was silent before the effect](../../../test/effect-engine.test.ts) | Covered |
+| SE-25 | A change ends an effect or a pattern, and a lamp does not go back | The answer to the change says so | [a write that ends the %s passes on what went wrong with its lamps, once](../../../test/lamp-owner.test.ts) | Covered |
+| SE-26 | Stop on the page, and a lamp does not go back | A short message | [says so when a lamp did not go back](../../../test/moving-light.test.ts) | Covered |
 
 _Table 1. Scenes and effects. The rule behind most rows is that Cancel and Stop give you back exactly what you had._
 

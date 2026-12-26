@@ -79,7 +79,7 @@ The command reports what it sent, not what the lamp did. If the bridge says that
 
 `command` takes a sentence and prints the result. It works for rooms, zones and scenes. The result of a change to a room or of a scene has the same `warnings`, which is empty when nothing went wrong.
 
-An effect prints its result when it starts, and then the command keeps running for about 22 seconds, until the effect ends and the lamps are back. Press Ctrl-C to end it early. The lamps go back in that case too, and the exit code is `0`. A second Ctrl-C quits at once and can leave the lamps as they are.
+An effect prints its result when it starts, and then the command keeps running for about 22 seconds, until the effect ends and the lamps are back. If the effect is cut short or a lamp does not go back, the command ends with an error line and exit code `1`. Press Ctrl-C to end it early. The lamps go back in that case too, and the exit code is `0`. A second Ctrl-C quits at once and can leave the lamps as they are.
 
 `stop the animation` has nothing to stop here, because each command knows only its own effect. Use it on the page or in the MCP server.
 

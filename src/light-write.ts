@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { clipWarnings } from "./clip-result.ts";
-import type { House, HouseLight, HouseRoom } from "./house.ts";
+import type { House, HouseRoom } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
 
 export const lightPatchSchema = z
@@ -76,21 +76,6 @@ export function restorePatch(light: LightSnapshot): LightPatch {
   return patch;
 }
 
-/**
- * The write that puts a lamp back to how it was before an effect or a light pattern. Also gives a lamp that was off its
- * old color back, so that it does not come on in the effect's color later.
- */
-export function restoreBody(light: HouseLight, fadeMs: number): string {
-  // The bridge reports xy in white mode too, so a mirek decides the mode.
-  const white = light.mirek !== null && light.mirekMin !== null;
-  return JSON.stringify({
-    on: { on: light.on },
-    ...(light.brightness === null ? {} : { dimming: { brightness: light.brightness } }),
-    ...(white ? { color_temperature: { mirek: light.mirek } } : light.color && light.xy !== null ? { color: { xy: light.xy } } : {}),
-    dynamics: { duration: fadeMs },
-  });
-}
-
 export async function writeLight(session: HueSession, lightId: string, patch: LightPatch): Promise<string[]> {
   const body: Record<string, unknown> = { dynamics: { duration: 400 } };
   if (patch.on !== undefined) body.on = { on: patch.on };
@@ -161,13 +146,11 @@ export async function restoreRoomLights(session: HueSession, house: House, roomI
 }
 
 /** A warning is returned and not thrown, because the bridge has played the scene and most lamps have followed. */
-export async function recallSceneById(session: HueSession, house: House, sceneId: string, dynamic: boolean): Promise<{ scene: string; room: string | null; warnings: string[] }> {
-  const scene = house.scenes.find((candidate) => candidate.id === sceneId);
-  if (scene === undefined) throw new Error("no scene matches that id");
+export async function playScene(session: HueSession, sceneId: string, dynamic: boolean): Promise<string[]> {
   const response = await session.request({
     method: "PUT",
-    path: `/clip/v2/resource/scene/${scene.id}`,
+    path: `/clip/v2/resource/scene/${sceneId}`,
     body: JSON.stringify({ recall: { action: dynamic ? "dynamic_palette" : "active" } }),
   });
-  return { scene: scene.name, room: scene.roomName, warnings: clipWarnings(response) };
+  return clipWarnings(response);
 }

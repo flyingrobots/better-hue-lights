@@ -1,9 +1,10 @@
 import type { AnimationName } from "./command.ts";
-import { createEffectEngine, planEffect, type EffectEngine, type EffectStop, type StartedEffect } from "./effect-engine.ts";
+import { createEffectEngine, planEffect, type EffectEngine, type StartedEffect } from "./effect-engine.ts";
 import { createEntertainment, type ChannelColor, type Entertainment, type EntertainmentStatus, type OpenLink } from "./entertainment.ts";
 import type { Floorplan } from "./floorplan.ts";
 import type { JsonFile } from "./json-file.ts";
-import { createSpatialEngine, type SpatialEngine, type SpatialSession, type SpatialSettings, type SpatialStatus, type SpatialStop } from "./spatial-engine.ts";
+import { unique, type MotionStop } from "./lamp-restore.ts";
+import { createSpatialEngine, type SpatialEngine, type SpatialSession, type SpatialSettings, type SpatialStatus } from "./spatial-engine.ts";
 
 export type LampPorts = {
   now: () => number;
@@ -26,20 +27,21 @@ type Engines = { effects: EffectEngine; spatial: SpatialEngine; entertainment: E
 export type LampOwner = {
   /**
    * Ends whatever moves these lamps, then runs the write. Writes to one lamp run in the order they were asked for, and
-   * nothing new starts until they are done. `work` must not call the owner.
+   * nothing new starts until they are done. `work` must not call the owner. It returns the bridge's warnings, and gets back
+   * those and the ones from the lamps of whatever ended, each once.
    */
-  write: <T>(lightIds: Lamps, work: () => Promise<T>) => Promise<T>;
+  write: (lightIds: Lamps, work: () => Promise<string[]>) => Promise<string[]>;
   /** Ends a light pattern, wherever it is, and takes over from another effect. */
   startEffect: (session: SpatialSession, roomName: string, animation: AnimationName) => Promise<StartedEffect>;
   /** Ends an effect or a stream, wherever it is. */
   startPattern: (session: SpatialSession, settings: SpatialSettings) => Promise<SpatialStatus>;
   startStream: (session: SpatialSession, area: string, colors: readonly ChannelColor[]) => Promise<EntertainmentStatus>;
-  stopEffect: () => Promise<EffectStop>;
-  stopPattern: () => Promise<SpatialStop>;
+  stopEffect: () => Promise<MotionStop>;
+  stopPattern: () => Promise<MotionStop>;
   /** Ends the stream, and the pattern it may belong to. */
-  stopStream: () => Promise<EffectStop>;
+  stopStream: () => Promise<MotionStop>;
   /** Ends the effect or the pattern, whichever is running. */
-  stopMotion: () => Promise<EffectStop>;
+  stopMotion: () => Promise<MotionStop>;
   effects: Pick<EffectEngine, "finish" | "status" | "onChange">;
   spatial: Pick<SpatialEngine, "stages" | "place" | "status" | "onChange">;
   stream: Pick<Entertainment, "status">;
@@ -65,15 +67,15 @@ export function createLampOwner({ effects, spatial, entertainment }: Engines): L
     return result;
   }
 
-  async function free(lightIds: Lamps): Promise<void> {
-    await (lightIds === "all" ? spatial.stop() : spatial.release(lightIds));
-    await (lightIds === "all" ? effects.stop() : effects.release(lightIds));
+  async function free(lightIds: Lamps): Promise<MotionStop> {
+    const pattern = await (lightIds === "all" ? spatial.stop() : spatial.release(lightIds));
+    return joined(pattern, await (lightIds === "all" ? effects.stop() : effects.release(lightIds)));
   }
 
   return {
     write: (lightIds, work) => share(lightIds, async () => {
-      await free(lightIds);
-      return work();
+      const { warnings } = await free(lightIds);
+      return unique([...warnings, ...(await work())]);
     }),
     startEffect: (session, roomName, animation) => alone(async () => {
       // A request that cannot work ends nothing.
@@ -90,21 +92,21 @@ export function createLampOwner({ effects, spatial, entertainment }: Engines): L
     stopPattern: () => share([], spatial.stop),
     stopStream: () => share([], async () => {
       // In this order, because a pattern whose stream ends first takes its lamps for another app's and does not put them back.
-      let plain: EffectStop = { status: "idle" };
+      let plain: MotionStop = { status: "idle", warnings: [] };
       const pattern = await spatial.stop().finally(async () => {
-        plain = await entertainment.stop();
+        plain = { ...(await entertainment.stop()), warnings: [] };
       });
-      return { status: pattern.status === "stopped" ? pattern.status : plain.status };
+      return joined(pattern, plain);
     }),
-    stopMotion: () => share([], async () => {
-      const pattern = await spatial.stop();
-      const effect = await effects.stop();
-      return { status: pattern.status === "stopped" ? pattern.status : effect.status };
-    }),
+    stopMotion: () => share([], () => free("all")),
     effects,
     spatial,
     stream: entertainment,
   };
+}
+
+function joined(a: MotionStop, b: MotionStop): MotionStop {
+  return { status: a.status === "stopped" ? a.status : b.status, warnings: unique([...a.warnings, ...b.warnings]) };
 }
 
 function overlap(some: Lamps, others: Lamps): boolean {

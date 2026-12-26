@@ -8,7 +8,7 @@ import type { House, HouseScene } from "./house.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature, thumbUrl } from "./scene-thumbs.ts";
-import { lightPatchSchema, recallSceneById, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
+import { lightPatchSchema, playScene, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
 import { refusal } from "./request-guard.ts";
 import { applySpace, createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
 import type { SpatialStatus } from "./spatial-engine.ts";
@@ -148,9 +148,10 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const { dynamic = false } = sceneRecallSchema.parse(text === "" ? {} : JSON.parse(text));
     const session = deps.session();
     const house = await session.snapshot();
-    const roomId = house.scenes.find((scene) => scene.id === sceneId)?.roomId ?? null;
-    const recalled = await lamps.write(lightIdsIn(house, roomId), () => recallSceneById(session, house, sceneId, dynamic));
-    return json({ ok: true, ...recalled, house: shown(await session.refreshLights(sceneId, dynamic)) });
+    const scene = house.scenes.find((candidate) => candidate.id === sceneId);
+    if (scene === undefined) throw new Error("no scene matches that id");
+    const warnings = await lamps.write(lightIdsIn(house, scene.roomId), () => playScene(session, sceneId, dynamic));
+    return json({ ok: true, warnings, scene: scene.name, room: scene.roomName, house: shown(await session.refreshLights(sceneId, dynamic)) });
   }
 
   if (request.method === "GET" && url.pathname === "/api/spaces") {

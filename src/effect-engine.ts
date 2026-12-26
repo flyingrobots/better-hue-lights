@@ -2,7 +2,7 @@ import { lightWriteBody, planAnimation, type LightWrite } from "./animate.ts";
 import type { AnimationName } from "./command.ts";
 import { resolveRoom, type House, type HouseLight, type HouseRoom } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
-import { restoreBody } from "./light-write.ts";
+import { messageOf, restoreLamps, unique, type MotionStop } from "./lamp-restore.ts";
 
 const STEPS = 24;
 const STEP_MS = 900;
@@ -11,8 +11,6 @@ const RESTORE_FADE_MS = 500;
 export type ActiveAnimation = { roomId: string; room: string; animation: AnimationName };
 
 export type StartedEffect = { room: string; animation: AnimationName; status: "started" };
-
-export type EffectStop = { status: "stopped" | "idle" };
 
 export type EffectPorts = {
   setTimer: (run: () => void, ms: number) => () => void;
@@ -26,10 +24,10 @@ export type EffectEngine = {
    */
   start: (session: Pick<HueSession, "request">, house: House, roomName: string, animation: AnimationName) => Promise<StartedEffect>;
   /** Ends the effect and waits for its lamps, so that its last writes cannot land on top of what comes next. */
-  stop: () => Promise<EffectStop>;
+  stop: () => Promise<MotionStop>;
   /** Stops the effect if it uses any of these lights. It may have been started from a zone that shares one. */
-  release: (lightIds: readonly string[]) => Promise<EffectStop>;
-  /** Waits for the effect to end by itself or be stopped, and for its lamps. Rejects with what cut it short. */
+  release: (lightIds: readonly string[]) => Promise<MotionStop>;
+  /** Waits for the effect to end by itself or be stopped, and for its lamps. Rejects with what cut it short, or with why a lamp is not back. */
   finish: () => Promise<void>;
   /** The running effect, or null. One that another process started, such as the MCP server, is not known here. */
   status: () => ActiveAnimation | null;
@@ -38,6 +36,13 @@ export type EffectEngine = {
 };
 
 type EffectPlan = { room: HouseRoom; lights: HouseLight[]; steps: LightWrite[][] };
+
+type Outcome = {
+  /** What cut it short, or null. */
+  failure: string | null;
+  /** What went wrong while its lamps were put back. */
+  warnings: string[];
+};
 
 type Running = {
   room: HouseRoom;
@@ -50,8 +55,8 @@ type Running = {
   wake: () => void;
   /** Somebody waits for it and hears why it failed, so the log does not have to. */
   awaited: boolean;
-  /** Resolves once its lamps are back, with what went wrong or null. It never rejects, because nobody waits for most effects. */
-  done: Promise<string | null>;
+  /** Resolves once its lamps are back. It never rejects, because nobody waits for most effects. */
+  done: Promise<Outcome>;
 };
 
 /** What an effect would do. Throws when the room does not exist or has no lamps. */
@@ -86,7 +91,7 @@ export function createEffectEngine(ports: EffectPorts): EffectEngine {
       ending: false,
       wake: () => undefined,
       awaited: false,
-      done: Promise.resolve(null),
+      done: Promise.resolve({ failure: null, warnings: [] }),
     };
     running = run;
     run.done = play(session, run, steps);
@@ -94,8 +99,8 @@ export function createEffectEngine(ports: EffectPorts): EffectEngine {
     return { room: room.name, animation, status: "started" };
   }
 
-  async function play(session: Pick<HueSession, "request">, run: Running, steps: readonly LightWrite[][]): Promise<string | null> {
-    let problem: string | null = null;
+  async function play(session: Pick<HueSession, "request">, run: Running, steps: readonly LightWrite[][]): Promise<Outcome> {
+    let failure: string | null = null;
     try {
       for (const step of steps) {
         if (run.ending) break;
@@ -103,20 +108,17 @@ export function createEffectEngine(ports: EffectPorts): EffectEngine {
         if (!run.ending) await pause(run);
       }
     } catch (error) {
-      problem = messageOf(error);
+      failure = messageOf(error);
     }
     if (!run.ending) {
       run.ending = true;
       announce();
     }
-    try {
-      await Promise.all(run.before.map((light) => session.request({ method: "PUT", path: `/clip/v2/resource/light/${light.id}`, body: restoreBody(light, RESTORE_FADE_MS) })));
-    } catch (error) {
-      problem ??= messageOf(error);
-    }
+    const outcome = { failure, warnings: await restoreLamps(session, run.before, RESTORE_FADE_MS) };
     running = null;
+    const problem = problemOf(outcome);
     if (problem !== null && !run.awaited) ports.log(`effect ${run.animation} ended: ${problem}`);
-    return problem;
+    return outcome;
   }
 
   function pause(run: Running): Promise<void> {
@@ -134,26 +136,26 @@ export function createEffectEngine(ports: EffectPorts): EffectEngine {
     run.wake();
   }
 
-  async function stop(): Promise<EffectStop> {
+  async function stop(): Promise<MotionStop> {
     const run = running;
-    if (run === null) return { status: "idle" };
+    if (run === null) return { status: "idle", warnings: [] };
     if (!run.ending) {
       end(run);
       announce();
     }
-    await run.done;
-    return { status: "stopped" };
+    const { warnings } = await run.done;
+    return { status: "stopped", warnings };
   }
 
   return {
     start,
     stop,
-    release: async (lightIds) => (running?.room.lightIds.some((id) => lightIds.includes(id)) === true ? stop() : { status: "idle" }),
+    release: async (lightIds) => (running?.room.lightIds.some((id) => lightIds.includes(id)) === true ? stop() : { status: "idle", warnings: [] }),
     finish: async () => {
       const run = running;
       if (run === null) return;
       run.awaited = true;
-      const problem = await run.done;
+      const problem = problemOf(await run.done);
       if (problem !== null) throw new Error(problem);
     },
     status: () => (running === null || running.ending ? null : { roomId: running.room.id, room: running.room.name, animation: running.animation }),
@@ -164,6 +166,7 @@ export function createEffectEngine(ports: EffectPorts): EffectEngine {
   };
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function problemOf({ failure, warnings }: Outcome): string | null {
+  const problems = unique([...(failure === null ? [] : [failure]), ...warnings]);
+  return problems.length === 0 ? null : problems.join("; ");
 }

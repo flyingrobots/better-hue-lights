@@ -42,7 +42,7 @@ A room or a zone is given by its name or its ID.
 | `set_room` | `room`, `on?`, `brightness?` (0 to 100) | Sets a room. A brightness turns it on |
 | `recall_scene` | `scene`, `room` | Plays one of that room's scenes |
 | `animate_room` | `room`, `animation` | Starts `breathe`, `chase`, `ember`, `tide` or `aurora` |
-| `stop_animation` | None | Stops the effect and puts the lamps back |
+| `stop_animation` | None | Stops the effect, puts the lamps back, and returns `warnings` for lamps that did not follow |
 | `run_command` | `text` | Runs one [sentence](../cli/README.md#sentences-it-understands) |
 
 _Table 1. The tools. There is none for one lamp, for color, for Spaces or for light patterns._

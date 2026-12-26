@@ -1,10 +1,10 @@
-import type { ActiveAnimation, House, HouseRoom, SpatialSettings, SpatialStatus, WriteResult } from "./api";
+import type { ActiveAnimation, HouseRoom, SpatialSettings, SpatialStatus, WriteResult } from "./api";
 import type { HouseStore, Notices } from "./house-store";
 import { writeReaches } from "./lamp-overlap";
 
 export type MovingLightApi = {
   startAnimation: (room: string, animation: string) => Promise<ActiveAnimation | null>;
-  stopAnimation: () => Promise<{ house: House }>;
+  stopAnimation: () => Promise<WriteResult>;
   startSpatial: (settings: SpatialSettings) => Promise<SpatialStatus>;
   stopSpatial: () => Promise<WriteResult>;
 };
@@ -44,7 +44,7 @@ export function createMovingLight(store: HouseStore, api: MovingLightApi, notice
     const effect = store.runningEffect.value;
     if (effect === null) return true;
     store.forgetEchoes();
-    const work = async (): Promise<{ house: House }> => {
+    const work = async (): Promise<WriteResult> => {
       const answer = await api.stopAnimation();
       store.runningEffect.value = answer.house.activeAnimation ?? null;
       return answer;

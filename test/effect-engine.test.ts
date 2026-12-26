@@ -43,24 +43,24 @@ describe("a room effect", () => {
     const { clock, sent, engine, session, levels } = rig();
     await engine.start(session, house, "Kitchen", "breathe");
     await clock.advance(1_300);
-    expect(await engine.stop()).toEqual({ status: "stopped" });
+    expect(await engine.stop()).toEqual({ status: "stopped", warnings: [] });
     expect(sent.at(-1)?.at).toBe(1_300);
     await clock.advance(60_000);
     expect(levels()).toEqual([28, 82, 70]);
-    expect(await engine.stop()).toEqual({ status: "idle" });
+    expect(await engine.stop()).toEqual({ status: "idle", warnings: [] });
   });
 
   test("keeps running when another room's lamps are freed", async () => {
     const { engine, session } = rig();
     await engine.start(session, house, "Kitchen", "breathe");
-    expect(await engine.release(["light-z"])).toEqual({ status: "idle" });
+    expect(await engine.release(["light-z"])).toEqual({ status: "idle", warnings: [] });
     expect(engine.status()?.animation).toBe("breathe");
   });
 
   test("ends when a zone that shares one of its lamps takes over", async () => {
     const { engine, session } = rig();
     await engine.start(session, house, "Kitchen", "breathe");
-    expect(await engine.release(["light-z", "light-a"])).toEqual({ status: "stopped" });
+    expect(await engine.release(["light-z", "light-a"])).toEqual({ status: "stopped", warnings: [] });
     expect(engine.status()).toBeNull();
   });
 
@@ -149,8 +149,53 @@ describe("a room effect", () => {
     const { clock, log, engine, session } = rig(refuses);
     await engine.start(session, house, "Kitchen", "breathe");
     await clock.advance(0);
-    expect(await engine.stop()).toEqual({ status: "idle" });
+    expect(await engine.stop()).toEqual({ status: "idle", warnings: [] });
     expect(log).toEqual(["effect breathe ended: bridge did not answer"]);
+  });
+});
+
+describe("an effect that cannot put its lamps back", () => {
+  const three = ["light-a", "light-b", "light-c"].map((id) => ({ ...counter, id }));
+  const wide: House = { ...house, lights: three, rooms: [{ ...kitchen, lightIds: three.map(({ id }) => id) }] };
+  const isRestore = ({ body }: Sent) => body.dynamics.duration === 500;
+  const warns = (text: string) => JSON.stringify({ errors: [{ description: text }] });
+
+  async function stopped(answer: (write: Sent) => Promise<string> | string, at: House = wide) {
+    const { clock, sent, log, engine, session } = rig(answer);
+    await engine.start(session, at, "Kitchen", "breathe");
+    await clock.advance(100);
+    return { result: await engine.stop(), restored: sent.filter(isRestore).map(({ id }) => id), log };
+  }
+
+  test("says which problem each lamp had, and still puts the others back", async () => {
+    const { result, restored, log } = await stopped((write) => {
+      if (!isRestore(write) || write.id === "light-c") return "{}";
+      return write.id === "light-a" ? refuses() : warns("light-b may not have followed");
+    });
+    expect(result).toEqual({ status: "stopped", warnings: ["bridge did not answer", "light-b may not have followed"] });
+    expect(restored).toEqual(["light-a", "light-b", "light-c"]);
+    expect(log).toEqual(["effect breathe ended: bridge did not answer; light-b may not have followed"]);
+  });
+
+  test("says it once when the bridge stops answering during the restore", async () => {
+    const { result, log } = await stopped((write) => (isRestore(write) ? refuses() : "{}"));
+    expect(result.warnings).toEqual(["bridge did not answer"]);
+    expect(log).toEqual(["effect breathe ended: bridge did not answer"]);
+  });
+
+  test("says nothing about a lamp that was silent before the effect", async () => {
+    const silent = { ...wide, lights: three.map((light) => ({ ...light, reachable: light.id !== "light-b" })) };
+    const { result, log } = await stopped(({ id }) => (id === "light-b" ? warns("light-b may not have followed") : "{}"), silent);
+    expect([result.warnings, log]).toEqual([[], []]);
+  });
+
+  test("fails for whoever waits for it", async () => {
+    const { clock, log, engine, session } = rig((write) => (isRestore(write) ? warns("Counter may not have followed") : "{}"));
+    await engine.start(session, house, "Kitchen", "breathe");
+    const waiting = engine.finish().then(() => "finished", (error: Error) => error.message);
+    await clock.advance(60_000);
+    expect(await waiting).toBe("Counter may not have followed");
+    expect(log).toEqual([]);
   });
 });
 

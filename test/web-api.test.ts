@@ -339,8 +339,8 @@ describe("entertainment API", () => {
     expect(await started.json()).toEqual({ ok: true, stream });
     expect(api.packets.map((packet) => packet.subarray(52).toString("hex"))).toEqual(["00000000000000" + "01ffff00000000"]);
     expect(await (await api.call("GET", "/api/entertainment")).json()).toMatchObject({ stream });
-    expect(await (await api.call("POST", "/api/entertainment/stop")).json()).toEqual({ ok: true, status: "stopped", stream: null });
-    expect(await (await api.call("POST", "/api/entertainment/stop")).json()).toEqual({ ok: true, status: "idle", stream: null });
+    expect(await (await api.call("POST", "/api/entertainment/stop")).json()).toEqual({ ok: true, status: "stopped", warnings: [], stream: null });
+    expect(await (await api.call("POST", "/api/entertainment/stop")).json()).toEqual({ ok: true, status: "idle", warnings: [], stream: null });
     expect(api.writes).toEqual(['{"action":"start"}', '{"action":"stop"}']);
   });
 
@@ -487,6 +487,18 @@ describe("a warning from the bridge", () => {
     expect(await spatialApi().read(method, path, body)).toMatchObject({ ok: true, warnings: [] });
   });
 
+  test.each([
+    ["the stop route", "/api/animations", { room: "Living room", animation: "ember" }, "/api/animations/stop"],
+    ["the stop route of a pattern", "/api/spatial/start", { stage: "room-living", shader: "wave" }, "/api/spatial/stop"],
+  ])("about a lamp that did not go back is in the answer of %s", async (_name, start, body, stop) => {
+    const api = spatialApi();
+    await api.read("POST", start, body);
+    await api.rig.clock.advance(100);
+    api.rig.trouble["lamp-b"] = "refuses";
+    expect(await api.read("POST", stop)).toMatchObject({ ok: true, status: "stopped", warnings: ["bridge returned HTTP 503"] });
+    expect(api.rig.lamps["lamp-a"]?.brightness).toBe(70);
+  });
+
   test("is absent from a command that writes nothing", async () => {
     expect(await spatialApi().read("POST", "/api/command", { text: "list the rooms" })).toMatchObject({ result: { kind: "house" }, warnings: [] });
   });
@@ -519,6 +531,7 @@ describe("a room effect and other requests", () => {
     ["a typed command for another room", "POST", "/api/command", { text: "turn the kitchen off" }],
     ["a question", "POST", "/api/command", { text: "list the rooms" }],
     ["a command it cannot read", "POST", "/api/command", { text: "sing" }],
+    ["a scene that does not exist", "POST", "/api/scenes/scene-gone/recall", {}],
   ])("%s leaves the effect running", async (_name, method, path, body) => {
     const api = spatialApi();
     await start(api, "Living room");

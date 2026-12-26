@@ -27,6 +27,7 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | CL-13 | An effect started with `command` | The command ends only when the effect does | [is reported at once, and the command ends only when the effect does](../../../test/cli-effect.test.ts) | Covered |
 | CL-14 | Ctrl-C during an effect | The lamps go back, and the exit code is 0 | [puts its lamps back on %s](../../../test/cli-effect.test.ts) | Covered |
 | CL-15 | The bridge fails during an effect | Exit code 1 and one error line | [that is cut short is an error line and exit code 1](../../../test/cli-effect.test.ts) | Covered |
+| CL-16 | A lamp does not go back after an effect | The command fails with the reason | [fails for whoever waits for it](../../../test/effect-engine.test.ts) | Covered |
 
 _Table 1. Output, exit codes and sentences. The output is a contract, so a script that reads it keeps working._
 

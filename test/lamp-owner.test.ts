@@ -38,7 +38,7 @@ describe("who may move a lamp", () => {
     await rig.owner.startEffect(rig.session, "Kitchen", "ember");
     await rig.owner.startStream(rig.session, MIXED_AREA, []);
     expect([rig.owner.effects.status(), rig.owner.stream.status()?.areaId]).toEqual([null, MIXED_AREA]);
-    expect(await rig.owner.stopStream()).toEqual({ status: "stopped" });
+    expect(await rig.owner.stopStream()).toEqual({ status: "stopped", warnings: [] });
   });
 
   // Both are asked for in the same moment. Oracle: the write came first, so the effect goes back to it.
@@ -77,7 +77,7 @@ describe("who may move a lamp", () => {
     const rig = createSpatialRig();
     const before = lampsOf(rig);
     void rig.owner.startEffect(rig.session, "Living room", "ember");
-    expect(await rig.owner.stopMotion()).toEqual({ status: "stopped" });
+    expect(await rig.owner.stopMotion()).toEqual({ status: "stopped", warnings: [] });
     expect(rig.lamps).toEqual(before);
   });
 
@@ -97,7 +97,7 @@ describe("who may move a lamp", () => {
     const { owner } = createSpatialRig();
     const order: string[] = [];
     const slow = Promise.withResolvers<void>();
-    const both = [owner.write(first, () => slow.promise.then(() => order.push("first"))), owner.write(second, async () => order.push("second"))];
+    const both = [owner.write(first, () => slow.promise.then(() => [String(order.push("first"))])), owner.write(second, async () => [String(order.push("second"))])];
     await owner.stopMotion();
     slow.resolve();
     await Promise.all(both);
@@ -106,12 +106,22 @@ describe("who may move a lamp", () => {
 
   test("a write in one room does not wait for a write in another", async () => {
     const rig = createSpatialRig();
-    const stuck = Promise.withResolvers<void>();
+    const stuck = Promise.withResolvers<string[]>();
     const first = rig.owner.write(["lamp-a"], () => stuck.promise);
     await dim(rig, "lamp-d", 12);
     expect(rig.lamps["lamp-d"]?.brightness).toBe(12);
-    stuck.resolve();
+    stuck.resolve([]);
     await first;
+  });
+
+  test.each(["effect", "pattern"] as const)("a write that ends the %s passes on what went wrong with its lamps, once", async (kind) => {
+    const rig = createSpatialRig();
+    if (kind === "effect") await rig.owner.startEffect(rig.session, "Living room", "ember");
+    else await rig.owner.startPattern(rig.session, wave("room-living"));
+    await rig.clock.advance(100);
+    rig.trouble["lamp-b"] = "warns";
+    rig.trouble["lamp-a"] = "warns";
+    expect(await dim(rig, "lamp-a", 12)).toEqual(["lamp-a may not have followed", "lamp-b may not have followed"]);
   });
 
   test("a write that fails holds up nothing after it", async () => {

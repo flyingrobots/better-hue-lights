@@ -24,6 +24,13 @@ describe("changes by name", () => {
     expect(rig.effects.status()).toBeNull();
   });
 
+  test("a typed stop says which lamps are not back", async () => {
+    const rig = await during("ember");
+    rig.trouble["lamp-a"] = "refuses";
+    rig.trouble["lamp-b"] = "warns";
+    expect(await executeCommand(rig.owner, rig.session, "stop")).toEqual({ status: "stopped", warnings: ["bridge returned HTTP 503", "lamp-b may not have followed"] });
+  });
+
   test("a brightness turns the room on, and a warning from the bridge is in the result", async () => {
     const { owner, session, trouble, writes } = createSpatialRig();
     trouble["group-room-living"] = "warns";
@@ -60,8 +67,8 @@ describe("changes by name", () => {
 
   test("a typed stop answers once the lamps are back", async () => {
     const rig = await during("ember");
-    expect(await executeCommand(rig.owner, rig.session, "stop")).toEqual({ status: "stopped" });
+    expect(await executeCommand(rig.owner, rig.session, "stop")).toEqual({ status: "stopped", warnings: [] });
     expect(rig.log).toHaveLength(4);
-    expect(await executeCommand(rig.owner, rig.session, "stop")).toEqual({ status: "idle" });
+    expect(await executeCommand(rig.owner, rig.session, "stop")).toEqual({ status: "idle", warnings: [] });
   });
 });
