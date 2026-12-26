@@ -35,7 +35,7 @@ The core has no global clock, network or bridge built into its logic. Those come
 | --- | --- | --- |
 | Front doors | `src/web-server.ts`, `src/web-api.ts`, `src/cli.ts`, `src/mcp-server.ts` | Take a request, check it, call the core |
 | Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/lamp-owner.ts`, `src/effect-engine.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts` and others | Decide what should happen to which lamp |
-| Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/locate-bridges.ts`, `src/lamp-host.ts` | Talk to the bridge, the disk and the network |
+| Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/private-file.ts`, `src/locate-bridges.ts`, `src/lamp-host.ts` | Talk to the bridge, the disk and the network |
 | Page | `web/src/` | Shows the house and sends requests. It never sees the key |
 
 _Table 1. The layers. A change to a rule belongs in the core, and a change to a protocol belongs at an edge._

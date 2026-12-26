@@ -40,7 +40,7 @@ The key is in `~/.config/better-hue-lights/credentials.json`. If `XDG_CONFIG_HOM
 
 _Table 1. The credentials file. Treat both keys like passwords._
 
-The file has mode `0600`, so only your user account can read it. To pair again, for example after a bridge reset, run `pair` again. It replaces the file.
+The file has mode `0600`, so only your user account can read it. To pair again, for example after a bridge reset, run `pair` again. It replaces the file in one step, so if it is interrupted, the old keys still work.
 
 ## How the connection is checked
 

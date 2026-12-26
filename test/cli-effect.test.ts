@@ -21,7 +21,7 @@ function rig(finishEffect: () => Promise<void>) {
     locateBridges: unused,
     request: unused,
     readCredentials: () => null,
-    writeCredentials: () => undefined,
+    writeCredentials: unused,
     executeText: async () => started,
     finishEffect,
   };

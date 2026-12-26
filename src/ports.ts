@@ -29,7 +29,7 @@ export type CliDeps = {
   locateBridges: () => Promise<BridgeSighting[]>;
   request: (call: HueCall) => Promise<HueResponse>;
   readCredentials: () => string | null;
-  writeCredentials: (text: string) => void;
+  writeCredentials: (text: string) => Promise<void>;
   executeText?: (text: string) => Promise<unknown>;
   /** Waits for the effect that `executeText` started, if any, and for its lamps to be put back. Rejects with what cut it short. */
   finishEffect?: () => Promise<void>;

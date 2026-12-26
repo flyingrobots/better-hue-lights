@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { hostname as osHostname } from "node:os";
 import { join } from "node:path";
 import { executeCommand } from "./control.ts";
@@ -13,6 +13,7 @@ import { openLamps } from "./lamp-host.ts";
 import { locateBridges } from "./locate-bridges.ts";
 import { schemaRef, type CliMessage, type ErrorMessage } from "./messages.ts";
 import type { BridgeSighting, CliDeps } from "./ports.ts";
+import { writePrivateFile } from "./private-file.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
 
 const COMMANDS = ["discover", "pair", "lights", "set", "command"] as const;
@@ -185,7 +186,7 @@ async function pair(deps: CliDeps, args: ParsedArgs): Promise<number> {
     const result = parsePairResponse(response.body);
     switch (result.kind) {
       case "paired": {
-        deps.writeCredentials(
+        await deps.writeCredentials(
           serializeCredentials({
             bridgeHost: target.host,
             bridgeId,
@@ -198,7 +199,7 @@ async function pair(deps: CliDeps, args: ParsedArgs): Promise<number> {
           kind: "paired",
           host: target.host,
           bridgeId,
-          credentialsPath: join(deps.configDir, "credentials.json"),
+          credentialsPath: credentialsPath(deps.configDir),
         });
         return 0;
       }
@@ -459,9 +460,8 @@ function fail(deps: CliDeps, human: boolean, code: number, errorCode: string, me
   return code;
 }
 
-/** `session` opens the paired bridge. */
-export function productionDeps(session: () => HueSession = openSession): CliDeps {
-  const configDir = defaultConfigDir();
+/** `session` opens the paired bridge. The keys are kept in `configDir`. */
+export function productionDeps(session: () => HueSession = openSession, configDir = defaultConfigDir()): CliDeps {
   const path = credentialsPath(configDir);
   const lamps = openLamps();
   return {
@@ -481,11 +481,7 @@ export function productionDeps(session: () => HueSession = openSession): CliDeps
       if (!existsSync(path)) return null;
       return readFileSync(path, "utf8");
     },
-    writeCredentials: (text) => {
-      mkdirSync(configDir, { recursive: true, mode: 0o700 });
-      writeFileSync(path, text, { mode: 0o600 });
-      chmodSync(path, 0o600);
-    },
+    writeCredentials: (text) => writePrivateFile(path, text),
     executeText: async (text) => executeCommand(lamps, session(), text),
     finishEffect: () => {
       // The signal only ends the effect. The command is still waiting for it, so it reports a failure and exits by itself.

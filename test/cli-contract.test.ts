@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { linkSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -88,7 +88,7 @@ function memoryDeps(overrides: Partial<CliDeps> = {}): {
       return { status: 404, body: JSON.stringify({ errors: [{ description: "missing" }], data: [] }) };
     },
     readCredentials: () => stored.value,
-    writeCredentials: (text) => {
+    writeCredentials: async (text) => {
       stored.value = text;
     },
     ...overrides,
@@ -241,6 +241,47 @@ describe("pair", () => {
     const kinds = (parseLines(stdout) as Array<{ kind: string }>).map((line) => line.kind);
     expect(kinds.includes("pair_waiting")).toBe(true);
     expect(kinds.at(-1)).toBe("paired");
+  });
+});
+
+describe("the key file", () => {
+  /** Pairs with the real file code, in a folder of its own. */
+  async function pairInto(configDir: string) {
+    const { readCredentials, writeCredentials } = productionDeps(undefined, configDir);
+    const { deps, stdout } = memoryDeps({ configDir, readCredentials, writeCredentials });
+    expect(await runCli(["pair", "--bridge", "bridge.local"], deps)).toBe(0);
+    const { credentialsPath: path } = JSON.parse(stdout.at(-1) ?? "") as { credentialsPath: string };
+    return { path, keys: readCredentials() };
+  }
+
+  const modeOf = (path: string) => statSync(path).mode & 0o777;
+
+  test("is private to this user, in a folder that is too, and leaves nothing else there", async () => {
+    const configDir = join(scratchConfig(), "new", "folder");
+    const { path, keys } = await pairInto(configDir);
+    expect(path).toBe(join(configDir, "credentials.json"));
+    expect(keys).toContain(APPLICATION_KEY);
+    expect([modeOf(configDir), modeOf(path)]).toEqual([0o700, 0o600]);
+    expect(readdirSync(configDir)).toEqual(["credentials.json"]);
+  });
+
+  test("becomes private when the old one was open to others", async () => {
+    const configDir = scratchConfig();
+    writeFileSync(join(configDir, "credentials.json"), "old keys", { mode: 0o644 });
+    const { path, keys } = await pairInto(configDir);
+    expect(keys).toContain(APPLICATION_KEY);
+    expect(modeOf(path)).toBe(0o600);
+  });
+
+  // Oracle: a second name for the old file. It still has the old keys only if nothing was written into that file, and then
+  // an interrupted write cannot damage it.
+  test("is replaced in one step, never written over", async () => {
+    const configDir = scratchConfig();
+    const old = join(configDir, "second-name");
+    writeFileSync(join(configDir, "credentials.json"), "old keys", { mode: 0o600 });
+    linkSync(join(configDir, "credentials.json"), old);
+    await pairInto(configDir);
+    expect(readFileSync(old, "utf8")).toBe("old keys");
   });
 });
 
