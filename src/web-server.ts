@@ -8,7 +8,7 @@ import { openHueStream } from "./hue-http.ts";
 import { openSession, type LiveHueSession } from "./hue-session.ts";
 import { writeResponse } from "./node-response.ts";
 import { parseAllowedHosts } from "./request-guard.ts";
-import { lampStops, shutDown } from "./shutdown.ts";
+import { lampStops, shutDownOn } from "./shutdown.ts";
 import { bridgeEntertainment, bridgeSpatial } from "./spatial-host.ts";
 import { handleApi, publicHouse } from "./web-api.ts";
 
@@ -51,11 +51,8 @@ const feed = createHouseFeed({
 onAnimationChange(() => feed.sendAnimation(activeAnimation()));
 bridgeSpatial.onChange(() => feed.sendSpatial(bridgeSpatial.status()));
 
-// Without this, a restart would leave the last colors of a pattern or an effect on the lamps. With `once`, a second
-// signal of the same kind ends the process at once.
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.once(signal, () => void shutDown(lampStops(bridgeSpatial, bridgeEntertainment, endAnimation), { setTimer, exit: process.exit, log: console.error }));
-}
+// Not SIGHUP, because handling it would end a server that was started with nohup.
+shutDownOn(["SIGTERM", "SIGINT"], lampStops(bridgeSpatial, bridgeEntertainment, endAnimation));
 
 const server = createServer(async (req, res) => {
   try {

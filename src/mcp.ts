@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
-import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { createHueServer } from "./mcp-server.ts";
+import { serveHue } from "./mcp-server.ts";
 
-void serveStdio(() => createHueServer());
+serveHue();
 console.error("better-hue-lights MCP server running on stdio");

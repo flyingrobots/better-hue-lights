@@ -69,7 +69,9 @@ The price is small: if someone else changes the same lamp in that moment, you se
 
 Two things that move the same lamp would fight, so each lamp has one mover at a time. A pattern ends when you change one of its lamps. An effect ends when a pattern starts. Whatever ends puts its lamps back before the next one begins, so "back" always means the light before all of them.
 
-This works only inside one process. The command line and the MCP server do not know what the web server is running, and it does not know about them. A shared owner would need a second service, which is more machinery than one house needs.
+A process that is told to stop ends its effect or pattern first. The web server, the command line and the MCP server share that rule, in `src/shutdown.ts`. A process that is killed outright cannot do it, so its lamps stay as they are.
+
+One mover at a time is a rule inside one process only. The command line and the MCP server do not know what the web server is running, and it does not know about them. A shared owner would need a second service, which is more machinery than one house needs.
 
 ## What it does not do
 

@@ -10,6 +10,27 @@ export type ShutdownPorts = {
   log: (line: string) => void;
 };
 
+/** This process itself. */
+const PROCESS: ShutdownPorts = {
+  setTimer: (run, ms) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+  exit: process.exit,
+  log: console.error,
+};
+
+/**
+ * Puts the lamps back before a signal ends this process. An effect or a pattern runs inside the process that started it, so
+ * every program that can start one has to call this. Returns the same ending, for a program that can also be left in another way.
+ */
+export function shutDownOn(signals: readonly NodeJS.Signals[], stops: ReadonlyArray<() => Promise<unknown>>, ports: ShutdownPorts = PROCESS): () => void {
+  const end = () => void shutDown(stops, ports);
+  // With `once`, a second signal of the same kind ends the process at once.
+  for (const signal of signals) process.once(signal, end);
+  return end;
+}
+
 /** Everything that has to end so that the lamps go back to how they were. */
 export function lampStops(spatial: Pick<SpatialEngine, "stop">, entertainment: Pick<Entertainment, "stop">, endAnimation: () => Promise<void>): Array<() => Promise<unknown>> {
   return [

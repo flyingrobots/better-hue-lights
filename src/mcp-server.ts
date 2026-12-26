@@ -1,17 +1,28 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 import { ANIMATIONS } from "./command.ts";
 import {
+  endAnimation,
   executeCommand,
   recallScene,
   setRoom,
   startAnimation,
   stopAnimation,
 } from "./control.ts";
-import { openSession } from "./hue-session.ts";
+import { openSession, type HueSession } from "./hue-session.ts";
 import { resolveRoom } from "./house.ts";
+import { shutDownOn } from "./shutdown.ts";
 
-export function createHueServer(): McpServer {
+/** Serves one agent over standard input and output until it leaves. */
+export function serveHue(open: () => HueSession = openSession): void {
+  void serveStdio(() => createHueServer(open));
+  const end = shutDownOn(["SIGTERM", "SIGINT", "SIGHUP"], [endAnimation]);
+  // An agent leaves by closing standard input, and its client kills this process a few seconds later.
+  process.stdin.once("end", end);
+}
+
+function createHueServer(open: () => HueSession): McpServer {
   const server = new McpServer({ name: "better-hue-lights", version: "0.1.0" });
 
   server.registerTool(
@@ -21,7 +32,7 @@ export function createHueServer(): McpServer {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => textResult(await withSession((session) => session.snapshot())),
+    async () => textResult(await withSession(open, (session) => session.snapshot())),
   );
 
   server.registerTool(
@@ -36,7 +47,7 @@ export function createHueServer(): McpServer {
     },
     async ({ room, on, brightness }) =>
       textResult(
-        await withSession(async (session) => {
+        await withSession(open, async (session) => {
           const house = await session.snapshot();
           return setRoom(session, house, room, on, brightness);
         }),
@@ -54,7 +65,7 @@ export function createHueServer(): McpServer {
     },
     async ({ scene, room }) =>
       textResult(
-        await withSession(async (session) => {
+        await withSession(open, async (session) => {
           const house = await session.snapshot();
           return recallScene(session, house, scene, room);
         }),
@@ -72,7 +83,7 @@ export function createHueServer(): McpServer {
     },
     async ({ room, animation }) =>
       textResult(
-        await withSession(async (session) => {
+        await withSession(open, async (session) => {
           const house = await session.snapshot();
           resolveRoom(room, house);
           return startAnimation(session, house, room, animation);
@@ -98,14 +109,14 @@ export function createHueServer(): McpServer {
         text: z.string().describe("The words the person said or typed"),
       }),
     },
-    async ({ text }) => textResult(await withSession((session) => executeCommand(session, text))),
+    async ({ text }) => textResult(await withSession(open, (session) => executeCommand(session, text))),
   );
 
   return server;
 }
 
-async function withSession<T>(fn: (session: ReturnType<typeof openSession>) => Promise<T> | T): Promise<T> {
-  return fn(openSession());
+async function withSession<T>(open: () => HueSession, fn: (session: HueSession) => Promise<T> | T): Promise<T> {
+  return fn(open());
 }
 
 function textResult(value: unknown): { content: Array<{ type: "text"; text: string }> } {

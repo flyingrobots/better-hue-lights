@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname as osHostname } from "node:os";
 import { join } from "node:path";
-import { executeCommand, finishAnimation, stopAnimation } from "./control.ts";
+import { endAnimation, executeCommand, finishAnimation } from "./control.ts";
 import { credentialsPath, defaultConfigDir } from "./config-dir.ts";
 import { openSession } from "./hue-session.ts";
 import { bridgeConfigSchema, deviceType, parseLightList, parsePairResponse } from "./bridge-payloads.ts";
@@ -11,6 +11,7 @@ import { hueRequest } from "./hue-http.ts";
 import { locateBridges } from "./locate-bridges.ts";
 import { schemaRef, type CliMessage, type ErrorMessage } from "./messages.ts";
 import type { BridgeSighting, CliDeps } from "./ports.ts";
+import { shutDownOn } from "./shutdown.ts";
 
 const COMMANDS = ["discover", "pair", "lights", "set", "command"] as const;
 type CommandName = (typeof COMMANDS)[number];
@@ -482,8 +483,8 @@ export function productionDeps(): CliDeps {
     },
     executeText: async (text) => executeCommand(openSession(path), text),
     finishEffect: () => {
-      // With `once`, a second signal of the same kind ends the process at once.
-      for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => void stopAnimation());
+      // The signal only ends the effect. The command is still waiting for it, so it reports a failure and exits by itself.
+      shutDownOn(["SIGINT", "SIGTERM", "SIGHUP"], [endAnimation], { setTimer: () => () => undefined, exit: () => undefined, log: () => undefined });
       return finishAnimation();
     },
   };
