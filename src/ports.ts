@@ -31,4 +31,6 @@ export type CliDeps = {
   readCredentials: () => string | null;
   writeCredentials: (text: string) => void;
   executeText?: (text: string) => Promise<unknown>;
+  /** Waits for the effect that `executeText` started, if any, and for its lamps to be put back. Rejects with what cut it short. */
+  finishEffect?: () => Promise<void>;
 };

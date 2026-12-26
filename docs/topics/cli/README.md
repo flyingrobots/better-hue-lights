@@ -79,8 +79,9 @@ The command reports what it sent, not what the lamp did. Run `lights` to see the
 
 `command` takes a sentence and prints the result. It works for rooms, zones and scenes.
 
-> [!NOTE]
-> Do not start an effect here. The command ends as soon as the effect has started, which also ends the effect, so the lamps can stay at its first step. Use the page or the [MCP server](../mcp/README.md) for effects.
+An effect prints its result when it starts, and then the command keeps running for about 22 seconds, until the effect ends and the lamps are back. Press Ctrl-C to end it early. The lamps go back in that case too, and the exit code is `0`. A second Ctrl-C quits at once and can leave the lamps as they are.
+
+`stop the animation` has nothing to stop here, because each command knows only its own effect. Use it on the page or in the MCP server.
 
 ## Sentences it understands
 

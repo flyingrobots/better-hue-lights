@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { activeAnimation, onAnimationChange, startAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
+import { activeAnimation, finishAnimation, onAnimationChange, startAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
 import type { House, HouseLight, HouseRoom } from "../src/house.ts";
 import type { HueSession } from "../src/hue-session.ts";
 
@@ -117,5 +117,38 @@ describe("room effects", () => {
     expect(stopAnimation()).toEqual({ status: "idle" });
     expect(log.mock.calls).toEqual([["effect breathe ended: bridge did not answer"]]);
     log.mockRestore();
+  });
+
+  test("waiting for an effect ends once its lamps are back", async () => {
+    const order: string[] = [];
+    const answered = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    startAnimation(sessionThat(async (call) => {
+      if (!(call.body ?? "").includes('"brightness":70')) return "{}";
+      asked.resolve();
+      await answered.promise;
+      order.push("lamp is back");
+      return "{}";
+    }), house, "Kitchen", "breathe");
+    const waiting = finishAnimation().then(() => order.push("wait is over"));
+    stopAnimation();
+    await asked.promise;
+    answered.resolve();
+    await waiting;
+    await stopRoomAnimation(kitchen);
+    expect(order).toEqual(["lamp is back", "wait is over"]);
+  });
+
+  test("waiting for an effect that fails rejects with the reason, and logs nothing of its own", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    startAnimation(sessionThat(() => Promise.reject(new Error("bridge did not answer"))), house, "Kitchen", "breathe");
+    const outcome = await finishAnimation().then(() => "finished", (error: Error) => error.message);
+    const logged = log.mock.calls.length;
+    log.mockRestore();
+    expect({ outcome, logged }).toEqual({ outcome: "bridge did not answer", logged: 0 });
+  });
+
+  test("waiting with no effect running ends at once", async () => {
+    expect(await finishAnimation()).toBeUndefined();
   });
 });

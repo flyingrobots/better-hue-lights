@@ -15,7 +15,10 @@ export type AnimationHandle = {
   /** True once it is stopped or finished, while its lamps are still being put back. */
   ending: boolean;
   stop: () => void;
+  /** Resolves once its lamps are back, also when it failed. */
   done: Promise<void>;
+  /** Hears why it failed. Until somebody waits for the effect, that goes to the log. */
+  onFailure: (error: unknown) => void;
 };
 
 export type ActiveAnimation = { roomId: string; room: string; animation: AnimationName };
@@ -129,7 +132,9 @@ export function startAnimation(
       wake();
     },
     done: Promise.resolve(),
+    onFailure: (error) => console.error(`effect ${animation} ended: ${error instanceof Error ? error.message : String(error)}`),
   };
+  // It never rejects: nobody waits for most effects, and Node exits on a rejection nobody handles.
   handle.done = (async () => {
     // Its last writes put lamps back, and would otherwise land on top of the first steps here.
     await previous?.done;
@@ -153,10 +158,7 @@ export function startAnimation(
         if (active === handle) active = null;
       }
     }
-  })().catch((error: unknown) => {
-    // Nobody waits for most effects, and Node exits on a rejection nobody handles.
-    console.error(`effect ${animation} ended: ${error instanceof Error ? error.message : String(error)}`);
-  });
+  })().catch((error: unknown) => handle.onFailure(error));
   active = handle;
   announce();
   return { room: room.name, animation, status: "started" };
@@ -186,6 +188,16 @@ export async function endAnimation(): Promise<void> {
   if (running === null) return;
   if (!running.ending) stopAnimation();
   await running.done;
+}
+
+/** Waits for the running effect to end by itself or be stopped, and for its lamps. Rejects with what cut it short. */
+export async function finishAnimation(): Promise<void> {
+  const running = active;
+  if (running === null) return;
+  const failures: unknown[] = [];
+  running.onFailure = (error) => failures.push(error);
+  await running.done;
+  if (failures.length > 0) throw failures[0];
 }
 
 function snapshotLight(light: HouseLight): HouseLight {

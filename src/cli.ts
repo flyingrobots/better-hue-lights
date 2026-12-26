@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname as osHostname } from "node:os";
 import { join } from "node:path";
-import { executeCommand } from "./control.ts";
+import { executeCommand, finishAnimation, stopAnimation } from "./control.ts";
 import { credentialsPath, defaultConfigDir } from "./config-dir.ts";
 import { openSession } from "./hue-session.ts";
 import { bridgeConfigSchema, deviceType, parseLightList, parsePairResponse } from "./bridge-payloads.ts";
@@ -267,6 +267,8 @@ async function runSpokenCommand(deps: CliDeps, args: ParsedArgs): Promise<number
       }),
     );
   }
+  // An effect runs in this process, so it would end with it and leave the lamps at its last step.
+  await deps.finishEffect?.();
   return 0;
 }
 
@@ -348,7 +350,7 @@ function emitHelp(deps: CliDeps, human: boolean, command: string | null): void {
     deps.stdout("pair [--bridge HOST]     wait for the link button, store the key, then exit 0");
     deps.stdout("lights                   list lights");
     deps.stdout("set ID [--on|--off] [--brightness 0-100]");
-    deps.stdout("command WORDS            run a spoken or typed room, scene, or animation instruction");
+    deps.stdout("command WORDS            run a spoken or typed room, scene, or animation instruction; an effect runs until it ends or you press Ctrl-C");
     deps.stdout("Default output is JSON Lines. Pass --human for prose.");
     return;
   }
@@ -479,6 +481,11 @@ export function productionDeps(): CliDeps {
       chmodSync(path, 0o600);
     },
     executeText: async (text) => executeCommand(openSession(path), text),
+    finishEffect: () => {
+      // With `once`, a second signal of the same kind ends the process at once.
+      for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => void stopAnimation());
+      return finishAnimation();
+    },
   };
 }
 

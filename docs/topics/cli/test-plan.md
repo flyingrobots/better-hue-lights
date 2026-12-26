@@ -23,8 +23,10 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | CL-09 | Scene and effect sentences | The right scene, room and effect | [recalls a scene in its room](../../../test/command.test.ts) and [starts a named animation in a room](../../../test/command.test.ts) | Covered |
 | CL-10 | An unknown room | An error and not a guess | [rejects an unknown room instead of guessing](../../../test/command.test.ts) | Covered |
 | CL-11 | A name that fits a room and a zone | The room | [give way to a room when a name fits both](../../../test/house.test.ts) | Covered |
-| CL-12 | An effect started with `command` | It should play to its end, but it stops when the command exits | Known gap, found by reading `src/cli.ts` | Known gap |
+| CL-12 | An effect started with `command` | The command ends only when the effect does | [is reported at once, and the command ends only when the effect does](../../../test/cli-effect.test.ts) | Covered |
+| CL-13 | Ctrl-C during an effect | The lamps go back, and the exit code is 0 | [puts its lamps back on %s](../../../test/cli-effect.test.ts) | Covered |
+| CL-14 | The bridge fails during an effect | Exit code 1 and one error line | [that is cut short is an error line and exit code 1](../../../test/cli-effect.test.ts) | Covered |
 
 _Table 1. Output, exit codes and sentences. The output is a contract, so a script that reads it keeps working._
 
-CL-12 is a known fault. Whoever fixes it should add the test here first. Run the tests as in [development](../../workflows/development/README.md#run-the-checks).
+The three stop signals are tested with a real process and a stand-in bridge. Run the tests as in [development](../../workflows/development/README.md#run-the-checks).
