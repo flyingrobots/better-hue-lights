@@ -20,11 +20,13 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | BR-06 | Two calls to one bridge | They share one connection pool, and another bridge ID gets its own | [reuses one keep-alive agent for the same bridge](../../../test/hue-http.test.ts) and [uses a separate agent for a different bridge id](../../../test/hue-http.test.ts) | Covered |
 | BR-07 | The bridge drops its change feed | It reconnects after 1, 2, 4, 8, 16, then 30 seconds | [waits 1, 2, 4, 8, 16, then 30 seconds while the bridge is away](../../../test/hue-events.test.ts) | Covered |
 | BR-08 | A page asks for the house | The answer has no keys in it | [house snapshot omits bridge credentials](../../../test/web-api.test.ts) | Covered |
-| BR-09 | A certificate with another bridge's ID, or from another root | The connection is refused | No test. Read `bridgeTls` in `src/hue-http.ts` | Not covered |
-| BR-10 | `credentials.json` after pairing | Mode `0600` | [is private to this user, in a folder that is too, and leaves nothing else there](../../../test/cli-contract.test.ts) and [becomes private when the old one was open to others](../../../test/cli-contract.test.ts) | Covered |
-| BR-11 | Pairing again is interrupted | The old keys still work | [is replaced in one step, never written over](../../../test/cli-contract.test.ts) | Covered |
-| BR-12 | A real button press | A key that works | Needs a bridge and a hand | Manual |
+| BR-09 | The paired bridge's certificate | The connection is accepted, in either case of the ID | [is accepted from %s](../../../test/bridge-certificate.test.ts) | Covered |
+| BR-10 | A certificate with another name, or from another root | The connection is refused before the key is sent | [is refused from %s, before the key is sent](../../../test/bridge-certificate.test.ts) and [is refused with the right name but from an unknown issuer, before the key is sent](../../../test/bridge-certificate.test.ts) and [the default root is Hue's own, and not the public ones](../../../test/bridge-certificate.test.ts) | Covered |
+| BR-11 | The first pairing, when the ID is not known | Any bridge with a Hue certificate is accepted, and nothing else | [is accepted from any bridge](../../../test/bridge-certificate.test.ts) and [is refused from %s](../../../test/bridge-certificate.test.ts) | Covered |
+| BR-12 | `credentials.json` after pairing | Mode `0600` | [is private to this user, in a folder that is too, and leaves nothing else there](../../../test/cli-contract.test.ts) and [becomes private when the old one was open to others](../../../test/cli-contract.test.ts) | Covered |
+| BR-13 | Pairing again is interrupted | The old keys still work | [is replaced in one step, never written over](../../../test/cli-contract.test.ts) | Covered |
+| BR-14 | A real button press | A key that works | Needs a bridge and a hand | Manual |
 
-_Table 1. Pairing and transport. The certificate rules have no test of their own, so a change to them needs a check against a real bridge._
+_Table 1. Pairing and transport. The certificate tests use a server on this machine and certificates made for the test._
 
-BR-09 and BR-12 are the weak spots, because nothing checks them automatically. Run the tests as in [development](../../workflows/development/README.md#run-the-checks).
+Nothing checks BR-14 automatically. Run the tests as in [development](../../workflows/development/README.md#run-the-checks).

@@ -36,7 +36,7 @@ bun run web:build
 
 _Listing 2. The checks. None of them contacts a bridge or changes a light._
 
-Two tests open a real DTLS link and need OpenSSL 3 or newer. macOS has LibreSSL, so they are skipped until you install OpenSSL, for example with Homebrew. For a change to `scripts/deploy.sh`, also run `shellcheck` on it.
+The certificate tests make their own certificates with `openssl`, and any version will do. Two other tests open a real DTLS link and need OpenSSL 3 or newer. macOS has LibreSSL, so they are skipped until you install OpenSSL, for example with Homebrew. For a change to `scripts/deploy.sh`, also run `shellcheck` on it.
 
 ## Work on the page
 
