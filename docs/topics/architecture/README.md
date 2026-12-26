@@ -67,7 +67,7 @@ The price is small: if someone else changes the same lamp in that moment, you se
 
 ## Who may use a lamp
 
-Two things that move the same lamp would fight, so each lamp has one mover at a time. A pattern ends when you change one of its lamps. An effect ends when a pattern starts. Whatever ends puts its lamps back before the next one begins, so "back" always means the light before all of them.
+Two things that move the same lamp would fight, so each lamp has one mover at a time. A pattern or an effect ends when you change one of its lamps, and each ends the other. Whatever ends puts its lamps back before the next one begins, so "back" always means the light before all of them.
 
 A process that is told to stop ends its effect or pattern first. The web server, the command line and the MCP server share that rule, in `src/shutdown.ts`. A process that is killed outright cannot do it, so its lamps stay as they are.
 

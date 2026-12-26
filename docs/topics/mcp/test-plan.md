@@ -17,8 +17,9 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | MC-03 | A room that does not exist | The running effect is left alone | [a room that does not exist leaves the running effect alone](../../../test/control.test.ts) | Covered |
 | MC-04 | Two rooms with the same name | Refused | [two rooms of the same name are still refused](../../../test/house.test.ts) | Covered |
 | MC-05 | Stop | The running effect ends | [names the running effect, and nothing once it is stopped, even while its lamps go back](../../../test/control.test.ts) | Covered |
-| MC-06 | The agent disconnects during an effect | The lamps go back | [puts its lamps back when the agent disconnects](../../../test/mcp-effect.test.ts) | Covered |
-| MC-07 | The server is told to stop during an effect | The lamps go back | [puts its lamps back on %s](../../../test/mcp-effect.test.ts) | Covered |
+| MC-06 | `set_room` or `recall_scene` during an effect in that room | The effect ends first | [%s ends the effect first](../../../test/control.test.ts) | Covered |
+| MC-07 | The agent disconnects during an effect | The lamps go back | [puts its lamps back when the agent disconnects](../../../test/mcp-effect.test.ts) | Covered |
+| MC-08 | The server is told to stop during an effect | The lamps go back | [puts its lamps back on %s](../../../test/mcp-effect.test.ts) | Covered |
 
 _Table 1. The MCP server. It adds little of its own, so most of its behavior is tested in the core._
 

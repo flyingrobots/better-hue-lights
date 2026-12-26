@@ -57,6 +57,6 @@ An unknown name is always an error. If a part of a name fits several rooms, the 
 
 ## Effects belong to the agent's process
 
-`animate_room` returns as soon as the effect starts. The effect then runs inside the MCP server for about 22 seconds. If the agent disconnects before that, the effect ends and the lamps go back to how they were.
+`animate_room` returns as soon as the effect starts. The effect then runs inside the MCP server for about 22 seconds. If the agent disconnects before that, the effect ends and the lamps go back to how they were. It also ends when the agent sets that room or plays a scene in it, so the new light stays.
 
 The page does not show these effects and cannot stop them. Ask the agent to stop, or recall a scene once it has ended. The [test plan](test-plan.md) lists what is checked automatically.

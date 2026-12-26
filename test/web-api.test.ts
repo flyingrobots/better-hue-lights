@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { House } from "../src/house.ts";
 import { endAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
 import { createEntertainment, type EntertainmentPorts } from "../src/entertainment.ts";
@@ -445,6 +445,21 @@ describe("spatial API", () => {
     expect(api.rig.engine.status()?.stageId).toBe("room-living");
   });
 
+  test.each([
+    ["an effect", "/api/animations", { room: "Living room", animation: "ember" }],
+    ["a typed effect", "/api/command", { text: "animate the living room with ember" }],
+  ])("%s that ends a pattern gives back the light from before the pattern", async (_name, path, body) => {
+    const api = spatialApi();
+    const before = structuredClone(api.rig.lamps);
+    await api.read("POST", "/api/spatial/start", wave);
+    // The house cache follows the bridge, so by now it holds a level the pattern wrote.
+    Object.assign(api.rig.lamps["lamp-a"]!, { on: true, brightness: 1 });
+    await api.rig.session.refreshLights();
+    expect((await api.call("POST", path, body)).status).toBe(200);
+    await endAnimation();
+    expect(api.rig.lamps).toEqual(before);
+  });
+
   test("a typed stop says what it stopped", async () => {
     const api = spatialApi();
     await api.read("POST", "/api/spatial/start", wave);
@@ -452,6 +467,64 @@ describe("spatial API", () => {
     expect(await api.read("POST", "/api/command", { text: "stop" })).toMatchObject({ result: { status: "idle" } });
   });
 });
+
+describe("a room effect and other requests", () => {
+  const start = (api: ReturnType<typeof spatialApi>, room: string) => api.read("POST", "/api/animations", { room, animation: "ember" });
+
+  afterEach(endAnimation);
+
+  // Oracle: the order of the writes. Nothing the effect sends may come after what was asked for.
+  test.each([
+    ["a write to one of its lamps", "PUT", "/api/lights/lamp-b", { on: false }],
+    ["a write to its room", "PUT", "/api/rooms/room-living", { on: false }],
+    ["a write to a zone that shares a lamp", "PUT", "/api/rooms/zone-both", { on: false }],
+    ["putting its room back", "POST", "/api/rooms/room-living/restore", { lights: ["lamp-a", "lamp-b", "lamp-c", "plug-p"].map((id) => ({ id, on: false, brightness: null, xy: null, mirek: null, color: false })) }],
+    ["a scene in its room", "POST", "/api/scenes/scene-1/recall", {}],
+    ["a space", "POST", "/api/spaces/off", {}],
+    ["a typed command for its room", "POST", "/api/command", { text: "turn the living room off" }],
+    ["a typed scene in its room", "POST", "/api/command", { text: "play relax in the living room" }],
+  ])("%s ends the effect first, and lasts", async (_name, method, path, body) => {
+    const api = spatialApi();
+    await start(api, "Living room");
+    expect((await api.call(method, path, body)).status).toBe(200);
+    expect(phases(api)).toEqual(["step", "restore", "request"]);
+    expect(await endAnimation()).toEqual({ status: "idle" });
+  });
+
+  test.each([
+    ["a lamp in another room", "PUT", "/api/lights/lamp-d", { brightness: 30 }],
+    ["another room", "PUT", "/api/rooms/room-kitchen", { on: false }],
+    ["a typed command for another room", "POST", "/api/command", { text: "turn the kitchen off" }],
+    ["a question", "POST", "/api/command", { text: "list the rooms" }],
+    ["a command it cannot read", "POST", "/api/command", { text: "sing" }],
+  ])("%s leaves the effect running", async (_name, method, path, body) => {
+    const api = spatialApi();
+    await start(api, "Living room");
+    await api.call(method, path, body);
+    expect((await api.read("GET", "/api/house")).activeAnimation).toMatchObject({ roomId: "room-living" });
+  });
+
+  test.each([
+    ["the stop route", "/api/animations/stop", {}],
+    ["a typed stop", "/api/command", { text: "stop" }],
+  ])("%s answers once the lamps are back, with the house as it was", async (_name, path, body) => {
+    const api = spatialApi();
+    const before = (await api.read("GET", "/api/house")).lights;
+    await start(api, "Living room");
+    const stopped = await api.read("POST", path, body);
+    expect(phases(api)).toEqual(["step", "restore"]);
+    expect(stopped.house.lights).toEqual(before);
+  });
+});
+
+/** What reached the bridge, by the fade each sender uses, with repeats left out. */
+function phases(api: ReturnType<typeof spatialApi>): string[] {
+  const names = api.rig.writes.map(({ body }) => {
+    const fade = (body.dynamics as { duration: number } | undefined)?.duration;
+    return fade === 700 ? "step" : fade === 500 ? "restore" : "request";
+  });
+  return names.filter((name, index) => name !== names[index - 1]);
+}
 
 function spatialApi() {
   const rig = createSpatialRig();

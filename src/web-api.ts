@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ANIMATIONS, interpretCommand, type AnimationName, type Command } from "./command.ts";
-import { activeAnimation, executeParsed, startAnimation, stopAnimation, stopRoomAnimation, type ActiveAnimation } from "./control.ts";
+import { activeAnimation, endAnimation, executeParsed, startAnimation, stopRoomAnimation, type ActiveAnimation } from "./control.ts";
 import { MAX_CHANNELS, MAX_LEVEL, type Entertainment } from "./entertainment.ts";
 import { positionsSchema } from "./floorplan.ts";
 import { resolveRoom, type House, type HouseScene } from "./house.ts";
@@ -100,7 +100,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const house = await session.snapshot();
     if (!house.lights.some((light) => light.id === lightId)) throw new Error("no light matches that id");
-    await spatial.release([lightId]);
+    await freeLamps(spatial, [lightId]);
     const warnings = await writeLight(session, lightId, patch);
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
@@ -111,7 +111,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const body = roomRestoreSchema.parse(await readJson(request));
     const session = deps.session();
     const house = await session.snapshot();
-    await spatial.release(lightIdsIn(house, roomId));
+    await freeLamps(spatial, lightIdsIn(house, roomId));
     const warnings = await restoreRoomLights(session, house, roomId, body.lights);
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
@@ -122,7 +122,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const patch = roomPatchSchema.parse(await readJson(request));
     const session = deps.session();
     const house = await session.snapshot();
-    await spatial.release(lightIdsIn(house, roomId));
+    await freeLamps(spatial, lightIdsIn(house, roomId));
     const warnings = await writeRoom(session, house, roomId, patch);
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
@@ -154,10 +154,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const house = await session.snapshot();
     const roomId = house.scenes.find((scene) => scene.id === sceneId)?.roomId ?? null;
-    await spatial.release(lightIdsIn(house, roomId));
-    if (dynamic) {
-      await stopRoomAnimation(house.rooms.find((room) => room.id === roomId));
-    }
+    await freeLamps(spatial, lightIdsIn(house, roomId));
     const recalled = await recallSceneById(session, house, sceneId, dynamic);
     return json({ ok: true, warnings: [], ...recalled, house: shown(await session.refreshLights(sceneId, dynamic)) });
   }
@@ -181,6 +178,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const space = (await spaces.list(house)).find((candidate) => candidate.id === spaceId);
     if (space === undefined) throw new Error("no space matches that id");
     await spatial.stop();
+    await endAnimation();
     const warnings = await applySpace(session, house, space);
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
@@ -197,7 +195,8 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const house = await session.snapshot();
     const command = interpretCommand(body.text, house);
     const patternStopped = await makeWay(spatial, house, command);
-    const done = await executeParsed(session, house, command);
+    // An effect remembers the light it starts from, which must not be a color of the pattern it ended.
+    const done = await executeParsed(session, patternStopped ? await session.refreshLights() : house, command);
     const result = patternStopped && command.kind === "stop_animation" ? { status: "stopped" } : done;
     return json({ ok: true, result: summarize(result), house: shown(await session.refreshLights()) });
   }
@@ -205,14 +204,16 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   if (request.method === "POST" && url.pathname === "/api/animations") {
     const body = animationSchema.parse(await readJson(request));
     const session = deps.session();
-    const house = await session.snapshot();
-    await spatial.stop();
+    // Read after the stop, because the effect remembers this light, which must not be a color of the pattern.
+    const house = (await spatial.stop()).status === "stopped" ? await session.refreshLights() : await session.snapshot();
     const started = startAnimation(session, house, body.room, body.animation);
     return json({ ok: true, ...started, activeAnimation: activeAnimation() });
   }
 
   if (request.method === "POST" && url.pathname === "/api/animations/stop") {
-    return json({ ok: true, ...stopAnimation(), activeAnimation: activeAnimation() });
+    const session = deps.session();
+    const stopped = await endAnimation();
+    return json({ ok: true, ...stopped, activeAnimation: activeAnimation(), house: shown(await session.refreshLights()) });
   }
 
   if (request.method === "GET" && url.pathname === "/api/entertainment") {
@@ -263,7 +264,13 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   return json({ error: "no such route" }, 404);
 }
 
-/** Ends the light pattern where this command needs its lamps. True when one was running there. */
+/** Ends the pattern or the effect that uses any of these lamps, so that a write to them lasts. */
+async function freeLamps(spatial: SpatialEngine, lightIds: readonly string[]): Promise<void> {
+  await spatial.release(lightIds);
+  await stopRoomAnimation({ lightIds: [...lightIds] });
+}
+
+/** Ends the light pattern where this command needs its lamps. True when one was running there. Commands end effects themselves. */
 async function makeWay(spatial: SpatialEngine, house: House, command: Command): Promise<boolean> {
   switch (command.kind) {
     case "describe_house":

@@ -8,7 +8,6 @@ import {
   recallScene,
   setRoom,
   startAnimation,
-  stopAnimation,
 } from "./control.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
 import { resolveRoom } from "./house.ts";
@@ -97,7 +96,7 @@ function createHueServer(open: () => HueSession): McpServer {
       description: "Stop the running room animation and restore the previous light state.",
       inputSchema: z.object({}),
     },
-    async () => textResult(stopAnimation()),
+    async () => textResult(await endAnimation()),
   );
 
   server.registerTool(

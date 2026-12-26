@@ -456,12 +456,14 @@ async function startEffect(room: HouseRoom, animation: string): Promise<void> {
   }
 }
 
-async function stopEffect(): Promise<void> {
-  try {
-    runningEffect.value = await stopAnimation();
-  } catch (cause) {
-    reportFailure("Could not stop the effect", cause);
-  }
+/** True once the lamps are back to how they were before the effect. */
+async function stopEffect(): Promise<boolean> {
+  const effect = runningEffect.value;
+  if (effect === null) return true;
+  echoHold.clear();
+  const stopped = await applyWrite(`room:${effect.roomId}`, null, stopAnimation);
+  if (stopped) runningEffect.value = null;
+  return stopped;
 }
 
 function showPattern(active: SpatialStatus | null): void {
@@ -491,8 +493,10 @@ async function stopPattern(): Promise<boolean> {
   return stopped;
 }
 
-/** Ends a pattern on these lamps first, so that what is remembered about them is not one of its colors. */
-async function endPatternOn(room: HouseRoom): Promise<boolean> {
+/** Ends a pattern or an effect on these lamps first, so that what is remembered about them is not one of its colors. */
+async function settleLamps(room: HouseRoom): Promise<boolean> {
+  const effect = runningEffect.value;
+  if (effect !== null && writeReaches(`room:${effect.roomId}`, room.lightIds, rooms.value)) return stopEffect();
   const pattern = runningPattern.value;
   if (pattern === null || !pattern.lightIds.some((id) => room.lightIds.includes(id))) return true;
   return stopPattern();
@@ -501,7 +505,7 @@ async function endPatternOn(room: HouseRoom): Promise<boolean> {
 async function toggleRoomPower(room: HouseRoom): Promise<void> {
   if (roomBusy(room)) return;
   if (roomOn(room)) {
-    if (!(await endPatternOn(room)) || !roomOn(room)) return;
+    if (!(await settleLamps(room)) || !roomOn(room)) return;
     const snapshot = lightSnapshots(room);
     const turnedOff = await applyWrite(
       `room:${room.id}`,
@@ -770,7 +774,7 @@ async function previewSceneCard(scene: HouseScene): Promise<void> {
   const current = house.value;
   if (room === null || current === null) return;
   await enqueueAudition(async () => {
-    if (!(await endPatternOn(room))) return;
+    if (!(await settleLamps(room))) return;
     const state = sceneState(room.id);
     if (state.previewSceneId === scene.id) return;
     const committed = state.activeSceneId ?? committedSceneId(room, current);

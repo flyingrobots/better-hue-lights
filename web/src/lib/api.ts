@@ -251,22 +251,20 @@ export async function runCommand(text: string): Promise<{ house: House }> {
 }
 
 export async function startAnimation(room: string, animation: string): Promise<ActiveAnimation | null> {
-  return readAnimation(
-    await fetch("/api/animations", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ room, animation }),
-    }),
-  );
-}
-
-export async function stopAnimation(): Promise<ActiveAnimation | null> {
-  return readAnimation(await fetch("/api/animations/stop", { method: "POST" }));
-}
-
-async function readAnimation(response: Response): Promise<ActiveAnimation | null> {
+  const response = await fetch("/api/animations", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ room, animation }),
+  });
   if (!response.ok) throw new Error(await readError(response));
   return ((await response.json()) as { activeAnimation?: ActiveAnimation | null }).activeAnimation ?? null;
+}
+
+/** Answers with the house as it was before the effect. */
+export async function stopAnimation(): Promise<{ house: House }> {
+  const response = await fetch("/api/animations/stop", { method: "POST" });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as { house: House };
 }
 
 export async function fetchStages(): Promise<Stage[]> {

@@ -97,7 +97,9 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     const lamp = lamps[id];
     if (lamp === undefined) return;
     if (body.on !== undefined) lamp.on = body.on.on;
-    if (body.dimming !== undefined) lamp.brightness = body.dimming.brightness;
+    // A lamp takes no notice of what it cannot do.
+    if (body.dimming !== undefined && lamp.brightness !== undefined) lamp.brightness = body.dimming.brightness;
+    if (lamp.xy === undefined) return;
     if (body.color !== undefined) {
       lamp.xy = body.color.xy;
       delete lamp.mirek;

@@ -19,12 +19,15 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | SE-05 | A scene is pinned | It moves to the top of its own room only | [pins it in its own room only](../../../test/scene-pins.test.ts) and [puts pinned scenes first and keeps the room's order in both groups](../../../test/scene-pins.test.ts) | Covered |
 | SE-06 | The name filter | Any part of the name, in any case | [matches part of the name in any case, ignoring spaces around it](../../../test/scene-pins.test.ts) | Covered |
 | SE-07 | A dynamic recall during an effect | The effect ends first | [playing a scene dynamically first ends the effect running in its room](../../../test/web-api.test.ts) | Covered |
-| SE-08 | A scene's color shares | Weighted by brightness, and they add up to 100 | [weights clustered action colors by active brightness and sums to 100](../../../test/scene-allocation.test.ts) | Covered |
-| SE-09 | Two requests for one missing preview | One render | [renders a missing thumbnail once for overlapping requests](../../../test/scene-thumb-cache.test.ts) | Covered |
-| SE-10 | A scene's colors or brightness change | It gets a new preview, but a new name does not | [changes when a cluster weight or the scene brightness changes](../../../test/scene-thumb-cache.test.ts) and [stays the same when only the scene name changes](../../../test/scene-thumb-cache.test.ts) | Covered |
-| SE-11 | An effect ends | Every lamp gets its white or color back | [%s gives every lamp its white or color back](../../../test/control.test.ts) | Covered |
-| SE-12 | One effect replaces another, then Stop | The light before both returns | [switching effects waits for the first to end, and Stop goes back to the light before both](../../../test/control.test.ts) | Covered |
-| SE-13 | The bridge stops answering | The effect ends and the server keeps running | [a bridge that stops answering ends the effect without an unhandled error](../../../test/control.test.ts) | Covered |
+| SE-08 | Any other change to an effect's lamps | The effect ends first, and the change stays | [%s ends the effect first, and lasts](../../../test/web-api.test.ts) | Covered |
+| SE-09 | A change in another room during an effect | The effect keeps running | [%s leaves the effect running](../../../test/web-api.test.ts) | Covered |
+| SE-10 | An effect starts during a light pattern | The light from before the pattern returns | [%s that ends a pattern gives back the light from before the pattern](../../../test/web-api.test.ts) | Covered |
+| SE-11 | A scene's color shares | Weighted by brightness, and they add up to 100 | [weights clustered action colors by active brightness and sums to 100](../../../test/scene-allocation.test.ts) | Covered |
+| SE-12 | Two requests for one missing preview | One render | [renders a missing thumbnail once for overlapping requests](../../../test/scene-thumb-cache.test.ts) | Covered |
+| SE-13 | A scene's colors or brightness change | It gets a new preview, but a new name does not | [changes when a cluster weight or the scene brightness changes](../../../test/scene-thumb-cache.test.ts) and [stays the same when only the scene name changes](../../../test/scene-thumb-cache.test.ts) | Covered |
+| SE-14 | An effect ends | Every lamp gets its white or color back | [%s gives every lamp its white or color back](../../../test/control.test.ts) | Covered |
+| SE-15 | One effect replaces another, then Stop | The light before both returns | [switching effects waits for the first to end, and Stop goes back to the light before both](../../../test/control.test.ts) | Covered |
+| SE-16 | The bridge stops answering | The effect ends and the server keeps running | [a bridge that stops answering ends the effect without an unhandled error](../../../test/control.test.ts) | Covered |
 
 _Table 1. Scenes and effects. The rule behind most rows is that Cancel and Stop give you back exactly what you had._
 

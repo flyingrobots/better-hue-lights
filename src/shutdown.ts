@@ -32,7 +32,7 @@ export function shutDownOn(signals: readonly NodeJS.Signals[], stops: ReadonlyAr
 }
 
 /** Everything that has to end so that the lamps go back to how they were. */
-export function lampStops(spatial: Pick<SpatialEngine, "stop">, entertainment: Pick<Entertainment, "stop">, endAnimation: () => Promise<void>): Array<() => Promise<unknown>> {
+export function lampStops(spatial: Pick<SpatialEngine, "stop">, entertainment: Pick<Entertainment, "stop">, endAnimation: () => Promise<unknown>): Array<() => Promise<unknown>> {
   return [
     // In this order, because a pattern whose stream ends first takes its lamps for another app's and does not put them back.
     () => spatial.stop().finally(() => entertainment.stop()),

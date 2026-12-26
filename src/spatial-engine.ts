@@ -39,7 +39,7 @@ export type SpatialPorts = {
   entertainment: Entertainment;
   floorplan: JsonFile<Floorplan>;
   /** Stops the running room effect and waits until its lamps are back. */
-  endAnimation: () => Promise<void>;
+  endAnimation: () => Promise<unknown>;
   now: () => number;
   setTimer: (run: () => void, ms: number) => () => void;
   /** A whole number that decides where lightning strikes. */

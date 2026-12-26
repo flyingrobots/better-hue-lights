@@ -59,7 +59,7 @@ export async function executeParsed(session: HueSession, house: House, command: 
     case "animate_room":
       return startAnimation(session, house, command.room, command.animation);
     case "stop_animation":
-      return stopAnimation();
+      return endAnimation();
     default: {
       const exhaustive: never = command;
       throw new Error(`unknown command ${String(exhaustive)}`);
@@ -82,6 +82,7 @@ export async function setRoom(
     body.on = { on: true };
     body.dimming = { brightness };
   }
+  await stopRoomAnimation(room);
   await session.request({
     method: "PUT",
     path: `/clip/v2/resource/grouped_light/${room.groupedLightId}`,
@@ -98,6 +99,7 @@ export async function recallScene(
 ): Promise<{ scene: string; room: string }> {
   const room = resolveRoom(roomName, house);
   const scene = resolveScene(sceneName, house, room);
+  await stopRoomAnimation(room);
   await session.request({
     method: "PUT",
     path: `/clip/v2/resource/scene/${scene.id}`,
@@ -164,6 +166,7 @@ export function startAnimation(
   return { room: room.name, animation, status: "started" };
 }
 
+/** Tells the running effect to end, without waiting for its lamps. */
 export function stopAnimation(): { status: "stopped" | "idle" } {
   if (active === null) return { status: "idle" };
   active.stop();
@@ -183,11 +186,12 @@ export async function stopRoomAnimation(room: Pick<HouseRoom, "lightIds"> | unde
 }
 
 /** Ends the running effect, whichever room it is in, and waits for its last writes. */
-export async function endAnimation(): Promise<void> {
+export async function endAnimation(): Promise<{ status: "stopped" | "idle" }> {
   const running = active;
-  if (running === null) return;
+  if (running === null) return { status: "idle" };
   if (!running.ending) stopAnimation();
   await running.done;
+  return { status: "stopped" };
 }
 
 /** Waits for the running effect to end by itself or be stopped, and for its lamps. Rejects with what cut it short. */

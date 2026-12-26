@@ -92,7 +92,7 @@ The scenes themselves are in the house. These routes play them.
 | Request | Effect |
 | --- | --- |
 | `POST /api/scenes/:id/recall` | Plays the scene. The body can be empty |
-| The same with `{"dynamic": true}` | The bridge moves the lamps through the scene's palette. An effect in that room ends first |
+| The same with `{"dynamic": true}` | The bridge moves the lamps through the scene's palette. It keeps moving after this server stops |
 | `GET /api/scenes/:id/thumb?sig=...` | The 3D preview. Use `thumbUrl` from the house as it is |
 
 _Table 5. Scene routes. The answer to a recall also names the `scene` and its `room`._
@@ -117,12 +117,12 @@ Send `actions` or `current`, not both. A room that no longer exists gives a warn
 
 ## Effects and commands
 
-Effects start and return at once, and end by themselves.
+Effects start and return at once, and end by themselves. A write, a scene or a Space that uses one of an effect's lamps ends it first, and a [light pattern](#light-patterns) likewise.
 
 | Request | Effect |
 | --- | --- |
 | `POST /api/animations` with `{room, animation}` | Starts `breathe`, `chase`, `ember`, `tide` or `aurora`. `room` is a name or an ID |
-| `POST /api/animations/stop` | Stops it and puts the lamps back |
+| `POST /api/animations/stop` | Stops it, waits until the lamps are back, and returns the house |
 | `POST /api/command` with `{text}` | Runs one sentence of up to 240 characters |
 
 _Table 7. Effect and command routes. Starting an effect ends a running pattern._

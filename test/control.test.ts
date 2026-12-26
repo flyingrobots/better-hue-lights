@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { activeAnimation, finishAnimation, onAnimationChange, startAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
-import type { House, HouseLight, HouseRoom } from "../src/house.ts";
+import { activeAnimation, executeCommand, finishAnimation, onAnimationChange, recallScene, setRoom, startAnimation, stopAnimation, stopRoomAnimation } from "../src/control.ts";
+import type { House, HouseLight, HouseRoom, HouseScene } from "../src/house.ts";
 import type { HueSession } from "../src/hue-session.ts";
 
 const kitchen: HouseRoom = { id: "room-k", kind: "room", name: "Kitchen", groupedLightId: "group-k", lightIds: ["light-a"] };
@@ -10,6 +10,8 @@ const house: House = {
   lights: [{ id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], reachable: true }],
   scenes: [],
 };
+
+const relax: HouseScene = { id: "scene-r", name: "Relax", roomId: "room-k", roomName: "Kitchen", colors: [], allocation: [], brightness: 50, mirek: 400, active: false, hasPalette: false, dynamic: false };
 
 function sessionThat(request: HueSession["request"]): HueSession {
   const unused = () => Promise.reject(new Error("not used"));
@@ -64,6 +66,41 @@ describe("room effects", () => {
   test("an effect ends when a zone that shares one of its lamps takes over", async () => {
     startAnimation(sessionThat(async () => "{}"), house, "Kitchen", "breathe");
     await stopRoomAnimation({ lightIds: ["light-z", "light-a"] });
+    expect(stopAnimation()).toEqual({ status: "idle" });
+  });
+
+  // The path that agents and the command line use. Oracle: the request is the last thing the bridge hears.
+  test.each([
+    ["setting its room", (session: HueSession, at: House) => setRoom(session, at, "Kitchen", false, undefined), "grouped_light/group-k"],
+    ["a scene in its room", (session: HueSession, at: House) => recallScene(session, at, "Relax", "Kitchen"), "scene/scene-r"],
+  ])("%s ends the effect first", async (_name, change, last) => {
+    const paths: string[] = [];
+    const stepped = Promise.withResolvers<void>();
+    const session = sessionThat(async (call) => {
+      paths.push(call.path.replace("/clip/v2/resource/", ""));
+      stepped.resolve();
+      return "{}";
+    });
+    const at = { ...house, scenes: [relax] };
+    startAnimation(session, at, "Kitchen", "breathe");
+    await stepped.promise;
+    await change(session, at);
+    expect(paths).toEqual(["light/light-a", "light/light-a", last]);
+    expect(stopAnimation()).toEqual({ status: "idle" });
+  });
+
+  test("a request for a scene that does not exist leaves the running effect alone", async () => {
+    const session = sessionThat(async () => "{}");
+    startAnimation(session, house, "Kitchen", "breathe");
+    await expect(recallScene(session, house, "Relax", "Kitchen")).rejects.toThrow("Relax");
+    expect(activeAnimation()?.animation).toBe("breathe");
+    await stopRoomAnimation(kitchen);
+  });
+
+  test("a typed stop answers once the lamps are back", async () => {
+    const session = { ...sessionThat(async () => "{}"), snapshot: async () => house };
+    startAnimation(session, house, "Kitchen", "breathe");
+    expect(await executeCommand(session, "stop")).toEqual({ status: "stopped" });
     expect(stopAnimation()).toEqual({ status: "idle" });
   });
 
