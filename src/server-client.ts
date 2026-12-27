@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { APP_NAME } from "./app-name.ts";
 import { ANIMATIONS } from "./command.ts";
-import { roomSet } from "./control.ts";
+import { requireChange, roomSet } from "./control.ts";
 import type { StartedEffect } from "./effect-engine.ts";
 import { resolveStage } from "./floorplan.ts";
 import { resolveRoom, resolveScene } from "./house.ts";
@@ -117,6 +117,7 @@ export function serverControl(base: string, ports: ClientPorts = PORTS): HueCont
   return {
     house,
     setRoom: async (query, on, brightness, durationMs) => {
+      requireChange(on, brightness);
       const room = resolveRoom(query, await house());
       const answer = await ask("PUT", `/api/rooms/${room.id}`, warned, { on, brightness, durationMs });
       return roomSet(room.name, on, brightness, answer.warnings);

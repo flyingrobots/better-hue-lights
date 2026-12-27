@@ -67,6 +67,15 @@ describe.each(["direct", "server"] as const)("the %s way", (kind) => {
     expect(await outcome(kind, work)).toMatchObject({ error: expect.stringContaining(error), pattern: null });
   });
 
+  test("refuses to set a room to nothing, and an effect there goes on", async () => {
+    const seen = await outcome(kind, async (c, rig) => {
+      await c.startEffect("Kitchen", "ember");
+      const answer = await c.setRoom("Kitchen", undefined, undefined, 5_000).catch(messageOf);
+      return [answer, rig.owner.effects.status()?.room];
+    });
+    expect(seen).toMatchObject({ result: ["name on or brightness for the room", "Kitchen"] });
+  });
+
   test("deletes a recipe by its id only", async () => {
     expect(await outcome(kind, async (c) => (await c.savePattern(EMBERS), c.deletePattern("no/such")))).toMatchObject({ error: "no saved pattern has that id" });
   });

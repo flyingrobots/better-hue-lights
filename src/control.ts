@@ -47,11 +47,17 @@ export async function setRoom(
   brightness: number | undefined,
   durationMs?: number,
 ): Promise<RoomSet> {
+  requireChange(on, brightness);
   const room = resolveRoom(roomName, house);
   // Checked before anything on its lamps is ended.
   groupOf(room);
   const warnings = await lamps.write(room.lightIds, () => writeRoom(session, house, room.id, { on, brightness, durationMs }));
   return roomSet(room.name, on, brightness, warnings);
+}
+
+/** Without one, the bridge would take the request and change nothing, and the answer would look like a success. */
+export function requireChange(on: boolean | undefined, brightness: number | undefined): void {
+  if (on === undefined && brightness === undefined) throw new Error("name on or brightness for the room");
 }
 
 /** A brightness turns the room on. */

@@ -64,7 +64,7 @@ A room or a zone is given by its name or its ID.
 
 _Table 1. The tools. None sets one lamp or a color for good._
 
-`set_room` with neither `on` nor `brightness` changes nothing that you can see.
+`set_room` needs `on` or `brightness`, and is refused without them.
 
 With `durationSec` the bridge fades to the new light over that many seconds, such as 1800 for half an hour. The tool answers when the fade starts and not when it ends, and the fade goes on after the agent disconnects. The next change to the same lamps ends it.
 
