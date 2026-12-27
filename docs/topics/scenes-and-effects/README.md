@@ -1,6 +1,6 @@
 ---
 title: Scenes and effects
-summary: Try, apply, pin and animate Hue scenes, run the five room effects, and signal with a lamp.
+summary: Try, apply, fade, pin and animate Hue scenes, run the five room effects, and signal with a lamp.
 type: reference
 created: 2026-12-26T10:45:00-08:00
 visibility: public
@@ -19,6 +19,16 @@ Tap a card and the room changes at once, so you judge the light and not the pict
 3. Choose **Apply** to keep the scene, or **Cancel** to put every lamp back.
 
 Opening another room or screen cancels the preview first. Closing the browser tab does not, so the previewed scene then stays on.
+
+## Fade to a scene
+
+The **Fade** list in the same bar makes Apply slow: 5 seconds, or 1, 10 or 30 minutes. `Instant` keeps the light that you see.
+
+The preview has put the scene on the lamps already, so a fade needs a start. When you choose Apply, the lamps jump back to the light from before the preview, and then go to the scene over the time you chose. The list is on `Instant` again for the next preview.
+
+The bridge does the fade by itself, so you can close the page and this server can stop. For any other time up to 100 minutes, use a [sentence](../cli/README.md#fade-over-minutes), the [HTTP API](../http-api/README.md#lights-and-rooms) or an [agent](../mcp/README.md#tools).
+
+There is no button to stop a fade, but the next change to the same lamps ends it. An effect, a light pattern or a signal ends it too. Afterwards the lamps go back to the light that the bridge reported when it began, and the fade does not go on.
 
 ## Read a scene card
 

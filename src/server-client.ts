@@ -116,16 +116,16 @@ export function serverControl(base: string, ports: ClientPorts = PORTS): HueCont
 
   return {
     house,
-    setRoom: async (query, on, brightness) => {
+    setRoom: async (query, on, brightness, durationMs) => {
       const room = resolveRoom(query, await house());
-      const answer = await ask("PUT", `/api/rooms/${room.id}`, warned, { on, brightness });
+      const answer = await ask("PUT", `/api/rooms/${room.id}`, warned, { on, brightness, durationMs });
       return roomSet(room.name, on, brightness, answer.warnings);
     },
-    recallScene: async (query, roomQuery) => {
+    recallScene: async (query, roomQuery, durationMs) => {
       const known = await house();
       const room = resolveRoom(roomQuery, known);
       const scene = resolveScene(query, known, room);
-      const answer = await ask("POST", `/api/scenes/${scene.id}/recall`, warned);
+      const answer = await ask("POST", `/api/scenes/${scene.id}/recall`, warned, { durationMs });
       return { scene: scene.name, room: room.name, warnings: answer.warnings };
     },
     startEffect: (room, animation) => ask("POST", "/api/animations", startedSchema, { room, animation }),

@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref } from "vue";
+import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
 import type { HouseLight, HouseRoom, HouseScene } from "./api";
 import type { HouseControl } from "./house-control";
 import { lightsIn, scenesIn } from "./house-view";
@@ -38,7 +38,9 @@ export type RoomsView = {
   previewed: ComputedRef<HouseScene | null>;
   /** Puts the room back to how it was before the preview. False when that has to wait or failed. */
   revertPreview: () => Promise<boolean>;
-  applyPreview: () => void;
+  /** How long Apply takes to fade to the scene. It counts for one preview, and 0 keeps the light as it is. */
+  fadeMs: Ref<number>;
+  applyPreview: () => Promise<void>;
 
   /** Ends a preview in the room it leaves. */
   select: (id: string) => Promise<void>;
@@ -67,6 +69,14 @@ export function createRoomsView({ store, previews }: Pick<HouseControl, "store" 
   const scenes = computed(() => (room.value === null ? [] : scenesIn(store.house.value, room.value)));
   const pins = computed(() => allPins.value[room.value?.id ?? ""] ?? []);
   const canFilter = computed(() => scenes.value.length > UNFILTERED_SCENES);
+
+  const fadeMs = ref(0);
+  const previewed = computed(() => {
+    if (room.value === null) return null;
+    const id = previews.stateOf(room.value.id).previewSceneId;
+    return id === null ? null : (scenes.value.find((scene) => scene.id === id) ?? null);
+  });
+  watch(previewed, (scene) => void (scene === null && (fadeMs.value = 0)), { flush: "sync" });
 
   async function revertPreview(): Promise<boolean> {
     const id = selectedId.value ?? room.value?.id ?? null;
@@ -123,14 +133,11 @@ export function createRoomsView({ store, previews }: Pick<HouseControl, "store" 
     retryThumbs() {
       failedThumbs.value = {};
     },
-    previewed: computed(() => {
-      if (room.value === null) return null;
-      const id = previews.stateOf(room.value.id).previewSceneId;
-      return id === null ? null : (scenes.value.find((scene) => scene.id === id) ?? null);
-    }),
+    previewed,
     revertPreview,
-    applyPreview() {
-      if (room.value !== null) previews.apply(room.value.id);
+    fadeMs,
+    async applyPreview() {
+      if (room.value !== null) await previews.apply(room.value.id, fadeMs.value);
     },
     select,
     reconcile() {

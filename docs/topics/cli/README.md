@@ -120,6 +120,7 @@ The same sentences work here, in the page's command box, in `POST /api/command` 
 | Turn a room on or off | `turn the kitchen off` |
 | Set brightness | `set the living room to 40 percent` |
 | Play a scene | `play Relax in the living room` |
+| Fade over minutes | `fade the bedroom to Relax over 30 minutes` |
 | Start an effect | `animate the kitchen with breathe` |
 | Stop an effect | `stop the animation` |
 | List the house | `list rooms` |
@@ -127,6 +128,14 @@ The same sentences work here, in the page's command box, in `POST /api/command` 
 _Table 6. Sentences. Use your own room and scene names._
 
 This is a small set of patterns, not a language model. An unknown room is an error and never a guess. If a name fits a room and a zone, the room wins, and a zone needs its full name.
+
+### Fade over minutes
+
+Add a time to a sentence that sets a room or plays a scene, and the bridge fades there by itself. `over 30 minutes`, `over 15m`, `in 5 seconds` and `for 2 minutes` all mean the length of the fade. So `turn the kitchen on for 2 minutes` turns it on slowly, and does not turn it off again.
+
+The time can be in seconds, minutes or hours, up to 100 minutes. A longer one is an error, and nothing changes. Small numbers can be words, as in `over ten minutes` or `over half an hour`. An effect has its own length, so a time in that sentence does nothing.
+
+The command ends when the fade starts. The next change to the same lamps ends the fade.
 
 ## Exit codes and errors
 

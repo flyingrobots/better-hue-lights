@@ -95,7 +95,7 @@ Keys work when you are not typing in a field.
 | `1` `2` `3` `4` | Open Spaces, Rooms, Settings or Floorplan |
 | `j` or `↓`, `k` or `↑` | Next or previous room, on Rooms |
 | `Esc` | Cancels a scene preview. With no preview, opens or closes the command box |
-| `Enter` | Applies a scene preview, unless a button has the focus |
+| `Enter` | Applies a scene preview with the chosen fade, unless a button or a list has the focus |
 
 _Table 3. Keys. In the scene filter, `Esc` empties the filter, and in a dialog it closes the dialog._
 

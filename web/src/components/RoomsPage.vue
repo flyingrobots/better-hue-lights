@@ -15,10 +15,17 @@ import { sceneSwatch } from "@/lib/scene-style";
 const props = defineProps<{ control: HouseControl; view: RoomsView }>();
 
 const EFFECTS = ["breathe", "chase", "ember", "tide", "aurora"] as const;
+const FADES = [
+  { label: "Instant", ms: 0 },
+  { label: "5s", ms: 5_000 },
+  { label: "1m", ms: 60_000 },
+  { label: "10m", ms: 600_000 },
+  { label: "30m", ms: 1_800_000 },
+] as const;
 
 const { store, moving, previews, colors, toggleRoom } = props.control;
 const { runningEffect } = store;
-const { room, lights, scenes, tab, colorOpen, drafts, pickerStyle, previewed, revertPreview, applyPreview } = props.view;
+const { room, lights, scenes, tab, colorOpen, drafts, pickerStyle, previewed, revertPreview, fadeMs, applyPreview } = props.view;
 
 const shownColor = computed(() => roomColor(lights.value));
 
@@ -130,6 +137,12 @@ function previewSwatch(scene: HouseScene): string {
           <span class="scene-confirm-dot" :style="{ background: previewSwatch(previewed) }" />
           Previewing "{{ previewed.name }}"
         </p>
+        <label class="scene-fade">
+          Fade
+          <select v-model="fadeMs" :disabled="store.roomBusy(room)">
+            <option v-for="fade in FADES" :key="fade.ms" :value="fade.ms">{{ fade.label }}</option>
+          </select>
+        </label>
         <div class="scene-confirm-actions">
           <button
             v-if="previewed.hasPalette"

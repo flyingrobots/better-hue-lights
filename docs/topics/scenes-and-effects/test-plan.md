@@ -48,6 +48,12 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | SE-34 | A signal on a plug, an unknown name or a lamp that does not answer | Refused, and nothing is written | [is refused when it %s](../../../test/signal.test.ts) | Covered |
 | SE-35 | The house is read or saved during a signal | It shows the light from before | [the house does not show a signal](../../../test/web-api.test.ts) and [a space saved from the house in the middle of a signal has the light from before it](../../../test/web-api.test.ts) | Covered |
 | SE-36 | The bridge refuses a step of a signal | The other lamps go back, and the reason is given | [that the bridge refuses puts the other lamps back, then says why](../../../test/signal.test.ts) | Covered |
+| SE-37 | Apply with a fade | The lamps go back to the light before the preview, then the scene follows over that time | [starts from the light before the preview, and then plays the scene over that time](../../../test/scene-previews.test.ts) | Covered |
+| SE-38 | Apply with a fade, and a scene moves | The movement is kept, before and after | [keeps the scene moving when it was set to move, and starts from a scene that moved before](../../../test/scene-previews.test.ts) | Covered |
+| SE-39 | A fade cannot start | The page says so, and shows the light the room really has | [keeps the preview when the room cannot be put back first](../../../test/scene-previews.test.ts) and [ends the preview when only the scene fails, because the room is back by then](../../../test/scene-previews.test.ts) | Covered |
+| SE-40 | The next preview after a fade | The list is on `Instant` again | [a chosen fade counts for one preview only, when it is %s](../../../test/rooms-view.test.ts) | Covered |
+| SE-41 | A fade over minutes on real lamps | They change smoothly, and end at the scene | None. The tests check what the bridge is asked for and not what the lamps do | Not covered |
+| SE-42 | An effect or a signal starts during a fade | The lamps go back to what the bridge reported when it began | None. What the bridge reports in the middle of a fade is not known here | Not covered |
 
 _Table 1. Scenes, effects and signals. The rule behind most rows is that Cancel, Stop and the end of a signal give you back exactly what you had._
 

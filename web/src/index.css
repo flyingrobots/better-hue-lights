@@ -912,6 +912,25 @@
     flex: none;
   }
 
+  .scene-fade {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+
+    select {
+      min-height: 2.75rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      padding: 0.3rem 0.4rem;
+      /* Safari on a phone zooms in on a smaller one. */
+      font-size: 1rem;
+    }
+  }
+
   .scene-apply {
     border: 0;
     border-radius: 999px;
@@ -1028,8 +1047,8 @@
     .scene-preview { order: 1; }
     .scene-confirm { order: 2; }
 
-    /* Three buttons do not fit beside the scene's name, so they take their own row. */
-    .scene-confirm-actions:has(.scene-confirm-play) { flex: 1 1 100%; }
+    /* The buttons do not fit beside the scene's name and the fade, so they take their own row. */
+    .scene-confirm-actions { flex: 1 1 100%; justify-content: flex-end; }
     .scene-confirm-play { margin-right: auto; }
 
     .scene-grid {

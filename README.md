@@ -15,7 +15,7 @@ The page covers everyday lighting, and a command line tool and an MCP server rea
 | Feature | What you get |
 | --- | --- |
 | [Rooms and lights](docs/topics/web-app/README.md) | Power, brightness, white and color for a room, a zone or one lamp, on a phone or a desktop |
-| [Scenes](docs/topics/scenes-and-effects/README.md) | Your Hue scenes as 3D previews. Try one, then apply it or go back to the light you had |
+| [Scenes](docs/topics/scenes-and-effects/README.md) | Your Hue scenes as 3D previews. Try one, then apply it, fade to it over up to 30 minutes, or go back to the light you had |
 | [Spaces](docs/topics/spaces/README.md) | One tap for the whole house, such as Awake, Sleep or your own movie night |
 | [Light patterns](docs/topics/light-patterns/README.md) | Waves, plasma, a storm or an aurora that moves across the room, lamp by lamp. Describe your own to an AI agent, and see it on the page before a lamp changes |
 | [Live updates](docs/topics/architecture/README.md) | A wall switch or another app shows up on the page by itself |

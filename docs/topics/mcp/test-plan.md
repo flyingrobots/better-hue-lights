@@ -29,6 +29,7 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | MC-15 | The web server refuses the address | An error, and nothing goes to the bridge | [says so when the server refuses this address](../../../test/server-client.test.ts) | Covered |
 | MC-16 | The web server comes up while something runs here | That ends before the server takes over | [a server that comes up takes over with %s, and what ran here ends first](../../../test/hue-control.test.ts) | Covered |
 | MC-17 | A request fails at the web server | It is not repeated on the bridge | [a request that fails at the server is not repeated here](../../../test/hue-control.test.ts) | Covered |
+| MC-18 | `set_room` or `recall_scene` with `durationSec` | The bridge gets the time in milliseconds, and more than 6000 seconds is refused | [an agent can fade a room and a scene over minutes, and is told when that is too long](../../../test/mcp-effect.test.ts) and [of %s reaches the bridge](../../../test/hue-control.test.ts) | Covered |
 
 _Table 1. The MCP server. It adds little of its own, so most of its behavior is tested in the core and in the two ways to reach it._
 

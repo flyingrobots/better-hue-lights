@@ -24,9 +24,9 @@ async function executeParsed(lamps: LampOwner, session: HueSession, house: House
     case "describe_house":
       return publicHouse(house, lamps);
     case "set_room":
-      return setRoom(lamps, session, house, command.room, command.on, command.brightness);
+      return setRoom(lamps, session, house, command.room, command.on, command.brightness, command.durationMs);
     case "recall_scene":
-      return recallScene(lamps, session, house, command.scene, command.room);
+      return recallScene(lamps, session, house, command.scene, command.room, command.durationMs);
     case "animate_room":
       return lamps.startEffect(session, command.room, command.animation);
     case "stop_animation":
@@ -45,11 +45,12 @@ export async function setRoom(
   roomName: string,
   on: boolean | undefined,
   brightness: number | undefined,
+  durationMs?: number,
 ): Promise<RoomSet> {
   const room = resolveRoom(roomName, house);
   // Checked before anything on its lamps is ended.
   groupOf(room);
-  const warnings = await lamps.write(room.lightIds, () => writeRoom(session, house, room.id, { on, brightness }));
+  const warnings = await lamps.write(room.lightIds, () => writeRoom(session, house, room.id, { on, brightness, durationMs }));
   return roomSet(room.name, on, brightness, warnings);
 }
 
@@ -58,9 +59,16 @@ export function roomSet(room: string, on: boolean | undefined, brightness: numbe
   return { room, on: on ?? (brightness === undefined ? null : true), brightness: brightness ?? null, warnings };
 }
 
-export async function recallScene(lamps: LampOwner, session: HueSession, house: House, sceneName: string, roomName: string): Promise<ScenePlayed> {
+export async function recallScene(
+  lamps: LampOwner,
+  session: HueSession,
+  house: House,
+  sceneName: string,
+  roomName: string,
+  durationMs?: number,
+): Promise<ScenePlayed> {
   const room = resolveRoom(roomName, house);
   const scene = resolveScene(sceneName, house, room);
-  const warnings = await lamps.write(room.lightIds, () => playScene(session, scene.id, false));
+  const warnings = await lamps.write(room.lightIds, () => playScene(session, scene.id, false, durationMs));
   return { scene: scene.name, room: room.name, warnings };
 }

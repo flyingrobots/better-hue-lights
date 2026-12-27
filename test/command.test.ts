@@ -78,6 +78,47 @@ describe("typed and spoken commands", () => {
     });
   });
 
+  describe("with a time to fade over", () => {
+    const MINUTE = 60_000;
+    const relax = { kind: "recall_scene", scene: "Relax", room: "Living room" } as const;
+    const dim = { kind: "set_room", room: "Kitchen", brightness: 20 } as const;
+    const named: House = { ...house, scenes: [...house.scenes, { ...house.scenes[0]!, id: "scene-wake", name: "Wake in 30 minutes" }] };
+
+    test.each<[string, ReturnType<typeof interpretCommand>]>([
+      ["fade the living room to Relax over 30 minutes", { ...relax, durationMs: 30 * MINUTE }],
+      ["play relax in the living room over 15m", { ...relax, durationMs: 15 * MINUTE }],
+      ["play relax in 5 seconds", { ...relax, durationMs: 5_000 }],
+      ["play relax for 2 minutes", { ...relax, durationMs: 2 * MINUTE }],
+      ["set the kitchen to 20 percent over 90 secs", { ...dim, durationMs: 90_000 }],
+      ["set the kitchen to 20% over 1.5 minutes.", { ...dim, durationMs: 90_000 }],
+      ["fade the kitchen to 20, over the next 10 min!", { ...dim, durationMs: 10 * MINUTE }],
+      ["dim the kitchen to 20 over 1 hour", { ...dim, durationMs: 60 * MINUTE }],
+      ["dim the kitchen to 20 over an hour", { ...dim, durationMs: 60 * MINUTE }],
+      ["dim the kitchen to 20 over half an hour", { ...dim, durationMs: 30 * MINUTE }],
+      ["dim the kitchen to 20 over twenty minutes", { ...dim, durationMs: 20 * MINUTE }],
+      ["dim the kitchen over 30 minutes to 20", { ...dim, durationMs: 30 * MINUTE }],
+      ["over 30 minutes, dim the kitchen to 20", { ...dim, durationMs: 30 * MINUTE }],
+      ["turn the kitchen off over 100 minutes", { kind: "set_room", room: "Kitchen", on: false, durationMs: 6_000_000 }],
+      ["turn the kitchen off in 0 seconds", { kind: "set_room", room: "Kitchen", on: false, durationMs: 0 }],
+      ["fade the kitchen to 20", dim],
+      ["play wake in 30 minutes", { kind: "recall_scene", scene: "Wake in 30 minutes", room: "Living room" }],
+      ["play wake in 30 minutes over 10 minutes", { kind: "recall_scene", scene: "Wake in 30 minutes", room: "Living room", durationMs: 10 * MINUTE }],
+    ])("%s", (text, command) => {
+      expect(interpretCommand(text, named)).toEqual(command);
+    });
+
+    test("a time is not a brightness", () => {
+      expect(() => interpretCommand("dim the kitchen over 30 minutes", house)).toThrow("could not tell what to do with: dim the kitchen over 30 minutes");
+    });
+
+    test.each([
+      ["more than the bridge can do", "turn the kitchen off over 101 minutes", "a fade can last at most 100 minutes"],
+      ["two times", "dim the kitchen to 20 for 5 minutes over 10 minutes", "name one time to fade over"],
+    ])("refuses %s", (_name, text, message) => {
+      expect(() => interpretCommand(text, house)).toThrow(message);
+    });
+  });
+
   test("rejects an unknown room instead of guessing", () => {
     expect(() => interpretCommand("turn the garage off", house)).toThrow(/garage/i);
   });

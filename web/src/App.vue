@@ -183,7 +183,7 @@ function onKey(event: KeyboardEvent): void {
 }
 
 function keyAction({ key, target }: KeyboardEvent): (() => void) | null {
-  const typing = target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+  const typing = target instanceof HTMLElement && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
   const activating = target instanceof HTMLElement && (target.tagName === "BUTTON" || target.tagName === "A");
   const room = page.value === "rooms" ? view.room.value : null;
   const previewing = room !== null && previews.stateOf(room.id).previewSceneId !== null;

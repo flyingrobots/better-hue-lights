@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { clipWarnings } from "./clip-result.ts";
+import { fadeSchema } from "./fade.ts";
 import type { House, HouseRoom } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
+
+/** What a change takes when nobody names a time. */
+const USUAL_MS = 400;
 
 export const lightPatchSchema = z
   .object({
@@ -14,6 +18,7 @@ export const lightPatchSchema = z
         y: z.number().min(0).max(1),
       })
       .optional(),
+    durationMs: fadeSchema.optional(),
   })
   .refine((patch) => patch.on !== undefined || patch.brightness !== undefined || patch.mirek !== undefined || patch.xy !== undefined, {
     message: "name at least one of on, brightness, mirek, or xy",
@@ -30,6 +35,7 @@ export const roomPatchSchema = z
         y: z.number().min(0).max(1),
       })
       .optional(),
+    durationMs: fadeSchema.optional(),
   })
   .refine((patch) => patch.on !== undefined || patch.brightness !== undefined || patch.mirek !== undefined || patch.xy !== undefined, {
     message: "name at least one of on, brightness, mirek, or xy",
@@ -54,11 +60,13 @@ export const lightSnapshotSchema = z.object({
 
 export const roomRestoreSchema = z.object({
   lights: z.array(lightSnapshotSchema),
+  durationMs: fadeSchema.optional(),
 });
 
 export const sceneRecallSchema = z.object({
   /** True lets the bridge move the lamps through the scene's palette by itself. */
   dynamic: z.boolean().optional(),
+  durationMs: fadeSchema.optional(),
 });
 
 export type LightPatch = z.infer<typeof lightPatchSchema>;
@@ -77,7 +85,7 @@ export function restorePatch(light: LightSnapshot): LightPatch {
 }
 
 export async function writeLight(session: HueSession, lightId: string, patch: LightPatch): Promise<string[]> {
-  const body: Record<string, unknown> = { dynamics: { duration: 400 } };
+  const body: Record<string, unknown> = { dynamics: { duration: patch.durationMs ?? USUAL_MS } };
   if (patch.on !== undefined) body.on = { on: patch.on };
   if (patch.brightness !== undefined) {
     body.dimming = { brightness: patch.brightness };
@@ -98,11 +106,12 @@ export type GroupedLightPatch = {
   brightness?: number | undefined;
   mirek?: number | undefined;
   xy?: { x: number; y: number } | undefined;
+  durationMs?: number | undefined;
 };
 
 /** The one place that builds a write to a room, a zone or the home. */
 export async function writeGroupedLight(session: HueSession, groupedLightId: string, patch: GroupedLightPatch): Promise<string[]> {
-  const body: Record<string, unknown> = { dynamics: { duration: 400 } };
+  const body: Record<string, unknown> = { dynamics: { duration: patch.durationMs ?? USUAL_MS } };
   if (patch.on !== undefined) body.on = { on: patch.on };
   if (patch.brightness !== undefined) body.dimming = { brightness: patch.brightness };
   if (patch.mirek !== undefined) body.color_temperature = { mirek: patch.mirek };
@@ -128,7 +137,13 @@ export async function writeRoom(session: HueSession, house: House, roomId: strin
   return writeGroupedLight(session, groupOf(room), patch.brightness === undefined ? patch : { ...patch, on: true });
 }
 
-export async function restoreRoomLights(session: HueSession, house: House, roomId: string, lights: readonly LightSnapshot[]): Promise<string[]> {
+export async function restoreRoomLights(
+  session: HueSession,
+  house: House,
+  roomId: string,
+  lights: readonly LightSnapshot[],
+  durationMs?: number,
+): Promise<string[]> {
   const room = house.rooms.find((candidate) => candidate.id === roomId);
   if (room === undefined) throw new Error("no room matches that id");
   const roomLights = new Set(room.lightIds);
@@ -141,16 +156,17 @@ export async function restoreRoomLights(session: HueSession, house: House, roomI
   for (const lightId of room.lightIds) {
     if (!seen.has(lightId)) throw new Error("restore is missing a room light");
   }
-  const warnings = await Promise.all(lights.map((light) => writeLight(session, light.id, restorePatch(light))));
+  const warnings = await Promise.all(lights.map((light) => writeLight(session, light.id, { ...restorePatch(light), durationMs })));
   return warnings.flat();
 }
 
 /** A warning is returned and not thrown, because the bridge has played the scene and most lamps have followed. */
-export async function playScene(session: HueSession, sceneId: string, dynamic: boolean): Promise<string[]> {
+export async function playScene(session: HueSession, sceneId: string, dynamic: boolean, durationMs?: number): Promise<string[]> {
   const response = await session.request({
     method: "PUT",
     path: `/clip/v2/resource/scene/${sceneId}`,
-    body: JSON.stringify({ recall: { action: dynamic ? "dynamic_palette" : "active" } }),
+    // JSON leaves out a duration that is undefined, and the bridge then takes its usual time.
+    body: JSON.stringify({ recall: { action: dynamic ? "dynamic_palette" : "active", duration: durationMs } }),
   });
   return clipWarnings(response);
 }

@@ -31,6 +31,8 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | CL-17 | The options of `signal` | Passed on, and a wrong value is refused | [passes on its color, pulses and style](../../../test/cli-contract.test.ts) and [with %s is refused](../../../test/cli-contract.test.ts) | Covered |
 | CL-18 | The bridge fails during an effect | Exit code 1 and one error line | [that is cut short is an error line and exit code 1](../../../test/cli-effect.test.ts) | Covered |
 | CL-19 | A lamp does not go back after an effect | The command fails with the reason | [fails for whoever waits for it](../../../test/effect-engine.test.ts) | Covered |
+| CL-20 | A sentence with a time | The time is read apart from the brightness, and names stay whole | [with a time to fade over](../../../test/command.test.ts) | Covered |
+| CL-21 | A time above 100 minutes, or two times | An error | [refuses %s](../../../test/command.test.ts) | Covered |
 
 _Table 1. Output, exit codes and sentences. The output is a contract, so a script that reads it keeps working._
 

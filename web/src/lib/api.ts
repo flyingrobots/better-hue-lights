@@ -236,22 +236,22 @@ export async function putRoom(id: string, patch: Record<string, unknown>): Promi
   return (await response.json()) as WriteResult;
 }
 
-/** A dynamic recall lets the bridge move the lamps through the scene's palette by itself. */
-export async function recallScene(id: string, dynamic = false): Promise<WriteResult> {
+/** A dynamic recall lets the bridge move the lamps through the scene's palette by itself. With `durationMs` it fades there. */
+export async function recallScene(id: string, dynamic = false, durationMs?: number): Promise<WriteResult> {
   const response = await fetch(`/api/scenes/${id}/recall`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ dynamic }),
+    body: JSON.stringify({ dynamic, durationMs }),
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as WriteResult;
 }
 
-export async function restoreRoom(id: string, lights: readonly LightSnapshot[]): Promise<WriteResult> {
+export async function restoreRoom(id: string, lights: readonly LightSnapshot[], durationMs?: number): Promise<WriteResult> {
   const response = await fetch(`/api/rooms/${id}/restore`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lights }),
+    body: JSON.stringify({ lights, durationMs }),
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as WriteResult;

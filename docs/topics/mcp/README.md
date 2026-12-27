@@ -47,8 +47,8 @@ A room or a zone is given by its name or its ID.
 | Tool | Input | What it does |
 | --- | --- | --- |
 | `house_snapshot` | None | Reads rooms, zones, lights and scenes. Marked read-only |
-| `set_room` | `room`, `on?`, `brightness?` (0 to 100) | Sets a room. A brightness turns it on |
-| `recall_scene` | `scene`, `room` | Plays one of that room's scenes |
+| `set_room` | `room`, `on?`, `brightness?` (0 to 100), `durationSec?` (0 to 6000) | Sets a room. A brightness turns it on |
+| `recall_scene` | `scene`, `room`, `durationSec?` (0 to 6000) | Plays one of that room's scenes |
 | `animate_room` | `room`, `animation` | Starts `breathe`, `chase`, `ember`, `tide` or `aurora` |
 | `stop_animation` | None | Stops the effect, puts the lamps back, and returns `warnings` for lamps that did not follow |
 | `list_spaces` | None | Lists the [Spaces](../spaces/README.md) with `id`, `title` and `detail`. Marked read-only |
@@ -65,6 +65,8 @@ A room or a zone is given by its name or its ID.
 _Table 1. The tools. None sets one lamp or a color for good._
 
 `set_room` with neither `on` nor `brightness` changes nothing that you can see.
+
+With `durationSec` the bridge fades to the new light over that many seconds, such as 1800 for half an hour. The tool answers when the fade starts and not when it ends, and the fade goes on after the agent disconnects. The next change to the same lamps ends it.
 
 ## Make a pattern from a description
 

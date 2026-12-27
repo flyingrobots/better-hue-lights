@@ -125,6 +125,7 @@ export function createPageRig(): PageRig {
     if (lightIds !== undefined && !reach.some((id) => lightIds.includes(id))) return;
     change({ ...patchRoomRestore(server, before), activeAnimation: null });
   }
+  const lasting = (durationMs: number | undefined): string => (durationMs === undefined ? "" : ` in ${durationMs} ms`);
   const lampsOf = (roomId: string | null | undefined): string[] => server.rooms.find((room) => room.id === roomId)?.lightIds ?? [];
 
   const api: HouseApi = {
@@ -138,13 +139,13 @@ export function createPageRig(): PageRig {
         endEffect(lampsOf(id));
         change(patchRoomColor(server, id, patch));
       }, written),
-    restoreRoom: (id, lights) => send(`restore ${id}`, () => change(patchRoomRestore(server, lights)), written),
-    recallScene: (id) =>
-      send(`scene ${id}`, () => {
+    restoreRoom: (id, lights, durationMs) => send(`restore ${id}${lasting(durationMs)}`, () => change(patchRoomRestore(server, lights)), written),
+    recallScene: (id, dynamic = false, durationMs) =>
+      send(`scene ${id}${dynamic ? " moving" : ""}${lasting(durationMs)}`, () => {
         const roomId = server.scenes.find((entry) => entry.id === id)?.roomId;
         endEffect(lampsOf(roomId));
         const lit = patchRoomColor(server, roomId ?? "", { on: true, brightness: 33 });
-        change({ ...lit, scenes: lit.scenes.map((entry) => (entry.roomId === roomId ? { ...entry, active: entry.id === id } : entry)) });
+        change({ ...lit, scenes: lit.scenes.map((entry) => (entry.roomId === roomId ? { ...entry, active: entry.id === id, dynamic: dynamic && entry.id === id } : entry)) });
       }, written),
     applySpace: (id) =>
       send(`space ${id}`, () => {

@@ -28,8 +28,9 @@ export type SpaceApplied = { space: string; warnings: string[] };
 export type HueControl = {
   /** The whole house, for a reader. Nothing here looks inside. */
   house: () => Promise<unknown>;
-  setRoom: (room: string, on: boolean | undefined, brightness: number | undefined) => Promise<RoomSet>;
-  recallScene: (scene: string, room: string) => Promise<ScenePlayed>;
+  /** With `durationMs` the bridge fades to it. The answer comes at once, and not when the lamps are there. */
+  setRoom: (room: string, on: boolean | undefined, brightness: number | undefined, durationMs?: number) => Promise<RoomSet>;
+  recallScene: (scene: string, room: string, durationMs?: number) => Promise<ScenePlayed>;
   startEffect: (room: string, animation: AnimationName) => Promise<StartedEffect>;
   stopEffect: () => Promise<MotionStop>;
   /** Does what a sentence says. Its result depends on the sentence. */

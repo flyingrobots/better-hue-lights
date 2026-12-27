@@ -96,6 +96,18 @@ test.each<[string, (control: HueControl) => Promise<unknown>]>([
   expect(await outcome("server", work)).toEqual(await outcome("direct", work));
 });
 
+describe.each(["direct", "server"] as const)("a fade, the %s way", (kind) => {
+  test.each<[string, (control: HueControl) => Promise<unknown>, Record<string, unknown>]>([
+    ["a room", (c) => c.setRoom("Kitchen", undefined, 30, 600_000), { dynamics: { duration: 600_000 }, on: { on: true }, dimming: { brightness: 30 } }],
+    ["a scene", (c) => c.recallScene("Relax", "Living room", 600_000), { recall: { action: "active", duration: 600_000 } }],
+    ["a sentence", (c) => c.run("fade the living room to relax over 10 minutes"), { recall: { action: "active", duration: 600_000 } }],
+  ])("of %s reaches the bridge", async (_name, work, body) => {
+    const rig = createControlRig(kind);
+    await runUntil(rig.clock, work(rig.control));
+    expect(rig.writes.map((write) => write.body)).toEqual([body]);
+  });
+});
+
 describe("a preview", () => {
   test("goes to the pages of the web server, and no lamp changes", async () => {
     const rig = createControlRig("server");

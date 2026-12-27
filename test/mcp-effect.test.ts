@@ -88,6 +88,22 @@ describe("with a web server running", () => {
     expect(rig.lamps["lamp-d"]).toMatchObject({ on: true, brightness: 30 });
   });
 
+  test.concurrent("an agent can fade a room and a scene over minutes, and is told when that is too long", async () => {
+    const { rig, server, url } = serve();
+    const { client } = await connect(url);
+    const call = async (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    expect(textOf(await call("set_room", { room: "Kitchen", brightness: 20, durationSec: 1800 }))).toEqual({ room: "Kitchen", on: true, brightness: 20, warnings: [] });
+    expect(textOf(await call("recall_scene", { scene: "Relax", room: "Living room", durationSec: 2.5 }))).toEqual({ scene: "Relax", room: "Living room", warnings: [] });
+    const refused = [await call("set_room", { room: "Kitchen", on: false, durationSec: 6001 }), await call("recall_scene", { scene: "Relax", room: "Living room", durationSec: -1 })];
+    await client.close();
+    await server.stop(true);
+    expect(refused.map((result) => result.isError)).toEqual([true, true]);
+    expect(rig.writes.map((write) => write.body)).toEqual([
+      { dynamics: { duration: 1_800_000 }, on: { on: true }, dimming: { brightness: 20 } },
+      { recall: { action: "active", duration: 2_500 } },
+    ]);
+  });
+
   test.concurrent("an agent can show a recipe, save it, start it by its name, and delete it", async () => {
     const { rig, server, url } = serve();
     const { client } = await connect(url);

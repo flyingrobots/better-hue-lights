@@ -21,13 +21,13 @@ export type DirectPorts = {
 export function directControl({ open, lamps, spaces, spaceUndo, patterns }: DirectPorts): HueControl {
   return {
     house: async () => publicHouse(await open().snapshot(), lamps),
-    setRoom: async (room, on, brightness) => {
+    setRoom: async (room, on, brightness, durationMs) => {
       const session = open();
-      return setRoom(lamps, session, await session.snapshot(), room, on, brightness);
+      return setRoom(lamps, session, await session.snapshot(), room, on, brightness, durationMs);
     },
-    recallScene: async (scene, room) => {
+    recallScene: async (scene, room, durationMs) => {
       const session = open();
-      return recallScene(lamps, session, await session.snapshot(), scene, room);
+      return recallScene(lamps, session, await session.snapshot(), scene, room, durationMs);
     },
     startEffect: async (room, animation) => lamps.startEffect(open(), room, animation),
     stopEffect: lamps.stopEffect,

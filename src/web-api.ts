@@ -118,7 +118,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const body = roomRestoreSchema.parse(await readJson(request));
     const session = deps.session();
     const house = await session.snapshot();
-    const warnings = await lamps.write(lightIdsIn(house, roomId), () => restoreRoomLights(session, house, roomId, body.lights));
+    const warnings = await lamps.write(lightIdsIn(house, roomId), () => restoreRoomLights(session, house, roomId, body.lights, body.durationMs));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 
@@ -155,12 +155,12 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   if (request.method === "POST" && sceneMatch?.[1] !== undefined) {
     const sceneId = decodeId(sceneMatch[1]);
     const text = await request.text();
-    const { dynamic = false } = sceneRecallSchema.parse(text === "" ? {} : JSON.parse(text));
+    const { dynamic = false, durationMs } = sceneRecallSchema.parse(text === "" ? {} : JSON.parse(text));
     const session = deps.session();
     const house = await session.snapshot();
     const scene = house.scenes.find((candidate) => candidate.id === sceneId);
     if (scene === undefined) throw new Error("no scene matches that id");
-    const warnings = await lamps.write(lightIdsIn(house, scene.roomId), () => playScene(session, sceneId, dynamic));
+    const warnings = await lamps.write(lightIdsIn(house, scene.roomId), () => playScene(session, sceneId, dynamic, durationMs));
     return json({ ok: true, warnings, scene: scene.name, room: scene.roomName, house: shown(await session.refreshLights(sceneId, dynamic)) });
   }
 

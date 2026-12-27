@@ -3,6 +3,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 import { ANIMATIONS } from "./command.ts";
 import { openControl } from "./control-host.ts";
+import { fadeSecondsSchema } from "./fade.ts";
 import { patternSchema, type HueControl } from "./hue-control.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
 import { openLamps } from "./lamp-host.ts";
@@ -18,6 +19,15 @@ export function serveHue(open: () => HueSession = openSession, lamps: LampOwner 
   const end = shutDownOn(["SIGTERM", "SIGINT", "SIGHUP"], lampStops(lamps));
   // An agent leaves by closing standard input, and its client kills this process a few seconds later.
   process.stdin.once("end", end);
+}
+
+const durationSec = fadeSecondsSchema
+  .optional()
+  .describe("Fade over this many seconds, up to 6000, such as 1800 for half an hour. Leave it out to change at once.");
+const FADES = "With durationSec the bridge fades there by itself. The tool answers at once, and a later change to the same lamps ends the fade.";
+
+function toMs(seconds: number | undefined): number | undefined {
+  return seconds === undefined ? undefined : Math.round(seconds * 1_000);
 }
 
 function createHueServer(control: HueControl): McpServer {
@@ -36,26 +46,28 @@ function createHueServer(control: HueControl): McpServer {
   server.registerTool(
     "set_room",
     {
-      description: "Turn a room or zone on or off, or set its brightness from 0 to 100.",
+      description: `Turn a room or zone on or off, or set its brightness from 0 to 100. ${FADES}`,
       inputSchema: z.object({
         room: z.string().describe("Room or zone name, such as Kitchen"),
         on: z.boolean().optional(),
         brightness: z.number().min(0).max(100).optional(),
+        durationSec,
       }),
     },
-    async ({ room, on, brightness }) => textResult(await control.setRoom(room, on, brightness)),
+    async ({ room, on, brightness, durationSec }) => textResult(await control.setRoom(room, on, brightness, toMs(durationSec))),
   );
 
   server.registerTool(
     "recall_scene",
     {
-      description: "Recall a scene. Prefer scenes that belong to the named room or zone.",
+      description: `Recall a scene. Prefer scenes that belong to the named room or zone. ${FADES}`,
       inputSchema: z.object({
         scene: z.string(),
         room: z.string(),
+        durationSec,
       }),
     },
-    async ({ scene, room }) => textResult(await control.recallScene(scene, room)),
+    async ({ scene, room, durationSec }) => textResult(await control.recallScene(scene, room, toMs(durationSec))),
   );
 
   server.registerTool(
@@ -179,7 +191,7 @@ function createHueServer(control: HueControl): McpServer {
     "run_command",
     {
       description:
-        "Run one spoken or typed lighting instruction, such as 'turn the kitchen off', 'play Relax in the living room', or 'animate the kitchen with breathe'.",
+        "Run one spoken or typed lighting instruction, such as 'turn the kitchen off', 'play Relax in the living room', 'fade the bedroom to Relax over 30 minutes', or 'animate the kitchen with breathe'.",
       inputSchema: z.object({
         text: z.string().describe("The words the person said or typed"),
       }),

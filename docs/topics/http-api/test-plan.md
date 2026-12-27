@@ -36,6 +36,9 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | HA-22 | A write from the page itself, or from a script | Accepted | [%s can change a light](../../../test/request-guard.test.ts) | Covered |
 | HA-23 | A name that a stranger could own | Refused, for reads as well | [%s is refused, for reading as well](../../../test/request-guard.test.ts) | Covered |
 | HA-24 | A private name, an IP address or a listed name | Accepted | [%s is accepted](../../../test/request-guard.test.ts) and [a name that the settings list is accepted, and only that name](../../../test/request-guard.test.ts) | Covered |
+| HA-25 | `durationMs` on a light, a room, a restore, a scene or in a sentence | The bridge gets that duration | [a fade of %s goes to the bridge, which does it by itself](../../../test/web-api.test.ts) and [is sent for %s](../../../test/light-write.test.ts) | Covered |
+| HA-26 | A `durationMs` above 100 minutes, below 0 or not whole | Refused, and nothing is sent | [a fade of %s that is longer than the bridge can do is refused, and nothing is sent](../../../test/web-api.test.ts) and [for %s can last from nothing to 100 minutes](../../../test/light-write.test.ts) | Covered |
+| HA-27 | `durationMs` and nothing else | Refused | [is not a change on its own](../../../test/light-write.test.ts) | Covered |
 
 _Table 1. Routes and live events. Each test calls the same function that the server calls._
 

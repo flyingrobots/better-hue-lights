@@ -7,8 +7,8 @@ import type { MovingLight } from "./moving-light";
 import { beginPreview, clearPreview, commitPreview, snapshotRoom, type LightSnapshot, type RoomSceneState, type RoomSnapshot } from "./scene-audition";
 
 export type ScenePreviewApi = {
-  recallScene: (id: string, dynamic?: boolean) => Promise<WriteResult>;
-  restoreRoom: (id: string, lights: readonly LightSnapshot[]) => Promise<WriteResult>;
+  recallScene: (id: string, dynamic?: boolean, durationMs?: number) => Promise<WriteResult>;
+  restoreRoom: (id: string, lights: readonly LightSnapshot[], durationMs?: number) => Promise<WriteResult>;
 };
 
 export type ScenePreviews = {
@@ -20,8 +20,11 @@ export type ScenePreviews = {
   preview: (room: HouseRoom, scene: HouseScene) => Promise<void>;
   /** Puts the room back to how it was before the preview. False when that has to wait or failed. */
   revert: (roomId: string) => Promise<boolean>;
-  /** Keeps the previewed scene. The lamps show it already. */
-  apply: (roomId: string) => void;
+  /**
+   * Keeps the previewed scene. The lamps show it already, so without a fade nothing is sent. With one they first go back to
+   * the light from before the preview, and the bridge takes them to the scene from there.
+   */
+  apply: (roomId: string, fadeMs: number) => Promise<void>;
   /** Ends the preview without touching the lamps. */
   forget: (roomId: string) => void;
   /** Starts the bridge moving the scene's colors, or recalls the scene again to hold them still. */
@@ -93,9 +96,35 @@ export function createScenePreviews(store: HouseStore, moving: Pick<MovingLight,
     }
   }
 
-  function returnTo(snapshot: RoomSnapshot): Promise<WriteResult> {
-    if (snapshot.dynamic && snapshot.activeSceneId !== null) return api.recallScene(snapshot.activeSceneId, true);
-    return api.restoreRoom(snapshot.roomId, snapshot.lights);
+  function returnTo(snapshot: RoomSnapshot, durationMs?: number): Promise<WriteResult> {
+    if (snapshot.dynamic && snapshot.activeSceneId !== null) return api.recallScene(snapshot.activeSceneId, true, durationMs);
+    return api.restoreRoom(snapshot.roomId, snapshot.lights, durationMs);
+  }
+
+  async function fadeIn(roomId: string, sceneId: string, snapshot: RoomSnapshot, fadeMs: number): Promise<void> {
+    const key = `room:${roomId}`;
+    if (store.blocked(key)) return;
+    const state = stateOf(roomId);
+    const moves = store.house.value?.scenes.some((scene) => scene.id === sceneId && scene.dynamic) ?? false;
+    // Held over both requests, so that no other write gets in between.
+    const held = store.hold(key);
+    store.forgetEchoes();
+    let back: WriteResult | null = null;
+    try {
+      // At once, or the fade would start from somewhere between the two lights.
+      back = await returnTo(snapshot, 0);
+      const result = await api.recallScene(sceneId, moves, fadeMs);
+      held.release();
+      store.accept(result.house);
+      notices.warned([...back.warnings, ...result.warnings]);
+      setState(roomId, commitPreview(state));
+    } catch (cause) {
+      held.release();
+      notices.failed("Could not start the fade", cause);
+      if (back === null) return;
+      store.accept(back.house);
+      setState(roomId, clearPreview(state));
+    }
   }
 
   async function revert(roomId: string): Promise<boolean> {
@@ -137,9 +166,11 @@ export function createScenePreviews(store: HouseStore, moving: Pick<MovingLight,
       await inTurn(() => begin(room, scene, current));
     },
     revert,
-    apply(roomId) {
+    async apply(roomId, fadeMs) {
       const state = stateOf(roomId);
-      if (state.previewSceneId !== null) setState(roomId, commitPreview(state));
+      if (state.previewSceneId === null) return;
+      if (fadeMs > 0 && state.snapshot !== null) return fadeIn(roomId, state.previewSceneId, state.snapshot, fadeMs);
+      setState(roomId, commitPreview(state));
     },
     forget,
     async toggleDynamic(room, scene) {

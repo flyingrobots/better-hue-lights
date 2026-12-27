@@ -61,7 +61,7 @@ Send only the fields you want to change.
 | --- | --- |
 | `PUT /api/lights/:id` | Changes one lamp |
 | `PUT /api/rooms/:id` | Changes a room or zone with one group write |
-| `POST /api/rooms/:id/restore` | Puts back a list of lamp states. It must name each lamp of the room exactly once |
+| `POST /api/rooms/:id/restore` | Puts back a list of lamp states. It must name each lamp of the room exactly once. `durationMs` works here too |
 
 _Table 3. Light and room routes. The first two take the fields in Table 4._
 
@@ -73,8 +73,9 @@ The fields are the same for both.
 | `brightness` | 0 to 100. A room turns on. A lamp turns on if the value is above 0 and `on` is left out |
 | `mirek` | A whole number from 153 (cool) to 500 (warm) |
 | `xy` | `{"x": 0..1, "y": 0..1}`, a CIE color. A room refuses it together with `mirek` |
+| `durationMs` | How long the lamps take to get there: a whole number from 0 to 6000000, which is 100 minutes. 400 if left out |
 
-_Table 4. Fields. At least one is required._
+_Table 4. Fields. At least one besides `durationMs` is required._
 
 This sets a room to 40 percent:
 
@@ -84,6 +85,8 @@ curl -X PUT "http://127.0.0.1:4527/api/rooms/$ROOM_ID" -d '{"brightness":40}'
 ```
 
 _Listing 1. Runnable once `ROOM_ID` is set. It changes real lights._
+
+Add `"durationMs":1800000` to take half an hour. The bridge does the fade by itself, so the answer comes at once and the fade goes on if this server stops. The next change to the same lamps ends it. A time above the limit is refused and not shortened.
 
 If a light pattern runs on any of these lamps, it ends first.
 
@@ -95,6 +98,7 @@ The scenes themselves are in the house. These routes play them.
 | --- | --- |
 | `POST /api/scenes/:id/recall` | Plays the scene. The body can be empty |
 | The same with `{"dynamic": true}` | The bridge moves the lamps through the scene's palette. It keeps moving after this server stops |
+| Either one with `durationMs` | The lamps take that long to get to the scene, with the limit from Table 4 |
 | `GET /api/scenes/:id/thumb?sig=...` | The 3D preview. Use `thumbUrl` from the house as it is |
 
 _Table 5. Scene routes. The answer to a recall also names the `scene` and its `room`._

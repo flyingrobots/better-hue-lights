@@ -1,3 +1,4 @@
+import { takeFade } from "./fade.ts";
 import { isRoom, normalize, resolveRoom, resolveScene, type House, type HouseRoom } from "./house.ts";
 
 export const ANIMATIONS = ["breathe", "chase", "ember", "tide", "aurora"] as const;
@@ -5,13 +6,14 @@ export type AnimationName = (typeof ANIMATIONS)[number];
 
 export type Command =
   | { kind: "describe_house" }
-  | { kind: "set_room"; room: string; on?: boolean; brightness?: number }
-  | { kind: "recall_scene"; scene: string; room: string }
+  | { kind: "set_room"; room: string; on?: boolean; brightness?: number; durationMs?: number }
+  | { kind: "recall_scene"; scene: string; room: string; durationMs?: number }
   | { kind: "animate_room"; room: string; animation: AnimationName }
   | { kind: "stop_animation" };
 
 export function interpretCommand(text: string, house: House): Command {
-  const spoken = normalize(text).replace(/[.?!,]/g, "");
+  const { rest, ...fade } = takeFade(normalize(text), [...house.rooms, ...house.scenes].map(({ name }) => normalize(name)));
+  const spoken = normalize(rest.replace(/[.?!,]/g, ""));
   if (spoken.length === 0) throw new Error("say or type a lighting command");
 
   if (/\b(stop|halt|cancel)\b/.test(spoken) && /\b(animation|animate|lights?)\b/.test(spoken)) {
@@ -31,20 +33,20 @@ export function interpretCommand(text: string, house: House): Command {
   }
 
   const sceneHit = findSceneInText(spoken, house);
-  if (sceneHit !== null && /\b(scene|play|recall|activate)\b/.test(spoken)) {
-    return { kind: "recall_scene", scene: sceneHit.scene.name, room: sceneHit.roomName };
+  if (sceneHit !== null && /\b(scene|play|recall|activate|fade)\b/.test(spoken)) {
+    return { kind: "recall_scene", scene: sceneHit.scene.name, room: sceneHit.roomName, ...fade };
   }
 
   const room = findRoomInText(spoken, house);
   const brightness = spoken.match(/\b(\d{1,3})\s*(percent|%)?\b/);
-  if (brightness !== null && brightness[1] !== undefined && /\b(set|dim|brightness|percent|%)\b/.test(spoken)) {
+  if (brightness !== null && brightness[1] !== undefined && /\b(set|dim|fade|brightness|percent|%)\b/.test(spoken)) {
     const value = Number(brightness[1]);
     if (value > 100) throw new Error("brightness must be from 0 to 100");
-    return { kind: "set_room", room: room.name, brightness: value };
+    return { kind: "set_room", room: room.name, brightness: value, ...fade };
   }
 
-  if (/\b(off|dark)\b/.test(spoken)) return { kind: "set_room", room: room.name, on: false };
-  if (/\b(on|bright)\b/.test(spoken)) return { kind: "set_room", room: room.name, on: true };
+  if (/\b(off|dark)\b/.test(spoken)) return { kind: "set_room", room: room.name, on: false, ...fade };
+  if (/\b(on|bright)\b/.test(spoken)) return { kind: "set_room", room: room.name, on: true, ...fade };
 
   throw new Error(`could not tell what to do with: ${text}`);
 }
@@ -52,7 +54,7 @@ export function interpretCommand(text: string, house: House): Command {
 function findRoomInText(spoken: string, house: House) {
   const room = mentionedRoom(spoken, house);
   if (room !== undefined) return room;
-  const token = spoken.replace(/\b(the|a|an|in|with|to|room|zone|lights?|turn|set|make|play|animate)\b/g, " ").trim();
+  const token = spoken.replace(/\b(the|a|an|in|with|to|room|zone|lights?|turn|set|make|play|fade|animate)\b/g, " ").trim();
   return resolveRoom(token, house);
 }
 

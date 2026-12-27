@@ -44,7 +44,7 @@ describe("previewing a scene", () => {
     const rig = createPageRig();
     void rig.control.previews.preview(kitchen(rig), scene(rig, "relax"));
     await answerAll(rig);
-    rig.control.previews.apply("kitchen");
+    void rig.control.previews.apply("kitchen", 0);
     expect(rig.control.previews.stateOf("kitchen")).toEqual({ activeSceneId: "relax", previewSceneId: null, snapshot: null });
     expect(calls(rig)).toEqual(["scene relax"]);
   });
@@ -77,5 +77,83 @@ describe("previewing a scene", () => {
     await answerAll(rig);
     expect(calls(rig)).toEqual(["start breathe", "stop effect", "scene relax", "restore kitchen"]);
     expect(rig.server().lights).toEqual(pageHouse().lights);
+  });
+});
+
+describe("applying a scene with a fade", () => {
+  async function previewing(rig: PageRig, id = "relax"): Promise<void> {
+    void rig.control.previews.preview(kitchen(rig), scene(rig, id));
+    await answerAll(rig);
+  }
+
+  // The preview has put the scene on the lamps already, so without the first step there would be nothing to fade.
+  test("starts from the light before the preview, and then plays the scene over that time", async () => {
+    const rig = createPageRig();
+    await previewing(rig, "read");
+    await previewing(rig);
+    void rig.control.previews.apply("kitchen", 600_000);
+    await rig.settle();
+    expect(calls(rig)).toEqual(["scene read", "scene relax", "restore kitchen in 0 ms"]);
+    rig.open()[0]?.answer(["sink may not have followed"]);
+    await rig.settle();
+    expect(rig.server().lights).toEqual(pageHouse().lights);
+    expect(calls(rig).slice(3)).toEqual(["scene relax in 600000 ms"]);
+    rig.open()[0]?.answer(["table may not have followed"]);
+    await rig.settle();
+    expect(rig.control.previews.stateOf("kitchen")).toEqual({ activeSceneId: "relax", previewSceneId: null, snapshot: null });
+    expect(rig.told).toEqual(["sink may not have followed", "table may not have followed"]);
+  });
+
+  test("keeps the scene moving when it was set to move, and starts from a scene that moved before", async () => {
+    const rig = createPageRig();
+    void rig.control.previews.toggleDynamic(kitchen(rig), scene(rig, "read"));
+    await answerAll(rig);
+    await previewing(rig);
+    void rig.control.previews.toggleDynamic(kitchen(rig), scene(rig, "relax"));
+    await answerAll(rig);
+    void rig.control.previews.apply("kitchen", 5_000);
+    await answerAll(rig);
+    expect(calls(rig)).toEqual(["scene read moving", "scene relax", "scene relax moving", "scene read moving in 0 ms", "scene relax moving in 5000 ms"]);
+  });
+
+  test("keeps the preview when the room cannot be put back first", async () => {
+    const rig = createPageRig();
+    await previewing(rig);
+    void rig.control.previews.apply("kitchen", 5_000);
+    await rig.settle();
+    rig.open()[0]?.refuse("no answer");
+    await answerAll(rig);
+    expect([calls(rig), previewed(rig)]).toEqual([["scene relax", "restore kitchen in 0 ms"], "relax"]);
+    expect(rig.told).toEqual(["Could not start the fade: no answer"]);
+  });
+
+  test("ends the preview when only the scene fails, because the room is back by then", async () => {
+    const rig = createPageRig();
+    await previewing(rig);
+    void rig.control.previews.apply("kitchen", 5_000);
+    await rig.settle();
+    rig.open()[0]?.answer();
+    await rig.settle();
+    rig.open()[0]?.refuse("no answer");
+    await answerAll(rig);
+    expect(previewed(rig)).toBeNull();
+    expect(rig.control.store.house.value?.lights).toEqual(pageHouse().lights);
+    expect(rig.told).toEqual(["Could not start the fade: no answer"]);
+  });
+
+  test("waits for another write to its lamps, and no other write gets between its two steps", async () => {
+    const rig = createPageRig();
+    await previewing(rig);
+    void rig.control.dimRoom(kitchen(rig), 20);
+    void rig.control.previews.apply("kitchen", 5_000);
+    await answerAll(rig);
+    expect([calls(rig), previewed(rig)]).toEqual([["scene relax", "room kitchen"], "relax"]);
+    void rig.control.previews.apply("kitchen", 5_000);
+    await rig.settle();
+    rig.open()[0]?.answer();
+    await rig.settle();
+    void rig.control.dimRoom(kitchen(rig), 20);
+    await answerAll(rig);
+    expect(calls(rig).slice(2)).toEqual(["restore kitchen in 0 ms", "scene relax in 5000 ms"]);
   });
 });

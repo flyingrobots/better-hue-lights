@@ -211,6 +211,33 @@ describe("web API", () => {
     expect([scene?.active, scene?.dynamic]).toEqual([true, dynamic]);
   });
 
+  test.each<[string, string, string, unknown, unknown]>([
+    ["a light", "PUT", "/api/lights/light-a", { brightness: 20, durationMs: 1_800_000 }, { dynamics: { duration: 1_800_000 }, on: { on: true }, dimming: { brightness: 20 } }],
+    ["a room", "PUT", "/api/rooms/room-kitchen", { on: false, durationMs: 60_000 }, { dynamics: { duration: 60_000 }, on: { on: false } }],
+    ["a scene", "POST", "/api/scenes/scene-1/recall", { durationMs: 1_800_000 }, { recall: { action: "active", duration: 1_800_000 } }],
+    ["a moving scene", "POST", "/api/scenes/scene-1/recall", { dynamic: true, durationMs: 5_000 }, { recall: { action: "dynamic_palette", duration: 5_000 } }],
+    ["a room that goes back", "POST", "/api/rooms/room-kitchen/restore", { lights: [{ id: "light-a", on: false, brightness: null, mirek: null, xy: null, color: false }], durationMs: 0 }, { dynamics: { duration: 0 }, on: { on: false } }],
+    ["a typed command", "POST", "/api/command", { text: "fade the kitchen to Energize over 30 minutes" }, { recall: { action: "active", duration: 1_800_000 } }],
+    ["a typed brightness", "POST", "/api/command", { text: "dim the kitchen to 20 over 15m" }, { dynamics: { duration: 900_000 }, on: { on: true }, dimming: { brightness: 20 } }],
+  ])("a fade of %s goes to the bridge, which does it by itself", async (_name, method, path, body, sent) => {
+    const bridge = cachedBridge();
+    const response = await handleApi(new Request(`http://hue.local${path}`, { method, body: JSON.stringify(body) }), { session: () => bridge.session, lamps: idleLamps() });
+    expect(response?.status).toBe(200);
+    expect(bridge.bodies.map((text): unknown => JSON.parse(text))).toEqual([sent]);
+  });
+
+  test.each([
+    ["a light", "PUT", "/api/lights/light-a", { on: true, durationMs: 6_000_001 }],
+    ["a room", "PUT", "/api/rooms/room-kitchen", { on: true, durationMs: 6_000_001 }],
+    ["a scene", "POST", "/api/scenes/scene-1/recall", { durationMs: 6_000_001 }],
+    ["a typed command", "POST", "/api/command", { text: "turn the kitchen off over 3 hours" }],
+  ])("a fade of %s that is longer than the bridge can do is refused, and nothing is sent", async (_name, method, path, body) => {
+    const bridge = cachedBridge();
+    const response = await handleApi(new Request(`http://hue.local${path}`, { method, body: JSON.stringify(body) }), { session: () => bridge.session, lamps: idleLamps() });
+    expect([response?.status, await response?.text()]).toEqual([400, expect.stringContaining("a fade can last at most 100 minutes")]);
+    expect(bridge.bodies).toEqual([]);
+  });
+
   test("a plain recall ends the dynamic state", async () => {
     const bridge = cachedBridge();
     await recall(bridge.session, { dynamic: true });
