@@ -1,0 +1,3 @@
+[test]
+# Keeps the tests away from a web server and a bridge that this machine really uses.
+preload = ["./test/support/no-real-home.ts"]

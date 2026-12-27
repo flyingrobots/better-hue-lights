@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { spacesPath } from "./config-dir.ts";
-import { isRoom, type House, type HouseLight, type HouseRoom } from "./house.ts";
+import { isRoom, resolvePlace, type House, type HouseLight, type HouseRoom } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
 import { jsonFile, type JsonFile } from "./json-file.ts";
 import { writeGroupedLight, writeLight, type GroupedLightPatch, type LightPatch } from "./light-write.ts";
@@ -118,6 +118,12 @@ export function createSpaces(store: SpaceStore): Spaces {
         await store.write(spaces.filter((space) => space.id !== id));
       }),
   };
+}
+
+/** Finds a space by its id or its title. */
+export function resolveSpace<S extends Pick<Space, "id" | "title">>(query: string, spaces: readonly S[]): S {
+  const named = spaces.map((space) => ({ id: space.id, name: space.title, kind: "space" as const, space }));
+  return resolvePlace(query, named, ["space"], "space").space;
 }
 
 export function fileSpaceStore(path = spacesPath()): SpaceStore {

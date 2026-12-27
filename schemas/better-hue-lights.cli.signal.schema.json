@@ -1,0 +1,21 @@
+{
+  "$id": "better-hue-lights.cli.signal",
+  "version": "1.0.0",
+  "type": "object",
+  "required": ["_schema", "kind", "target", "lamps", "status", "warnings"],
+  "properties": {
+    "_schema": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "const": "better-hue-lights.cli.signal" },
+        "version": { "const": "1.0.0" }
+      }
+    },
+    "kind": { "const": "signal" },
+    "target": { "type": "string" },
+    "lamps": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["done", "cancelled"] },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  }
+}

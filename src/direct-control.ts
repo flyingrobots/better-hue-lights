@@ -1,0 +1,47 @@
+import { executeCommand, recallScene, setRoom } from "./control.ts";
+import { resolveStage } from "./floorplan.ts";
+import type { HueControl } from "./hue-control.ts";
+import type { HueSession } from "./hue-session.ts";
+import type { LampOwner } from "./lamp-owner.ts";
+import { publicHouse } from "./public-house.ts";
+import { resolveSpace, type Spaces } from "./space-mode.ts";
+import type { SpaceUndo } from "./space-undo.ts";
+
+export type DirectPorts = {
+  /** Throws when no bridge is paired. */
+  open: () => HueSession;
+  lamps: LampOwner;
+  spaces: Spaces;
+  spaceUndo: SpaceUndo;
+};
+
+/** Does everything in this process, for when no web server is running. */
+export function directControl({ open, lamps, spaces, spaceUndo }: DirectPorts): HueControl {
+  return {
+    house: async () => publicHouse(await open().snapshot(), lamps),
+    setRoom: async (room, on, brightness) => {
+      const session = open();
+      return setRoom(lamps, session, await session.snapshot(), room, on, brightness);
+    },
+    recallScene: async (scene, room) => {
+      const session = open();
+      return recallScene(lamps, session, await session.snapshot(), scene, room);
+    },
+    startEffect: async (room, animation) => lamps.startEffect(open(), room, animation),
+    stopEffect: lamps.stopEffect,
+    run: async (text) => executeCommand(lamps, open(), text),
+    spaces: async () => (await spaces.list(await open().snapshot())).map(({ id, title, detail }) => ({ id, title, detail })),
+    applySpace: async (query) => {
+      const session = open();
+      const space = resolveSpace(query, await spaces.list(await session.snapshot()));
+      return { space: space.title, warnings: await spaceUndo.apply(lamps, session, space) };
+    },
+    startPattern: async (settings) => {
+      const session = open();
+      const stage = resolveStage(settings.stage, await lamps.spatial.stages(session));
+      return lamps.startPattern(session, { ...settings, stage: stage.id });
+    },
+    stopPattern: lamps.stopPattern,
+    signal: async (request) => lamps.signal(open(), request),
+  };
+}

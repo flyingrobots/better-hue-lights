@@ -1,3 +1,5 @@
+import type { Signalled } from "./signal.ts";
+
 const FIRST_VERSION = "1.0.0";
 /** Each message type has its own version. The ones that never changed are left out. */
 const VERSIONS: Readonly<Record<string, string>> = { "better-hue-lights.cli.light_set": "1.1.0" };
@@ -71,6 +73,12 @@ export type LightSetMessage = {
   warnings: string[];
 };
 
+/** `cancelled` when something else needed the lamps before the signal was over. */
+export type SignalMessage = Signalled & {
+  _schema: SchemaRef;
+  kind: "signal";
+};
+
 export type ErrorMessage = {
   _schema: SchemaRef;
   kind: "error";
@@ -86,4 +94,5 @@ export type CliMessage =
   | PairedMessage
   | LightMessage
   | LightSetMessage
+  | SignalMessage
   | ErrorMessage;

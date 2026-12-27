@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { productionDeps, runCli } from "../src/cli.ts";
 import type { CliDeps } from "../src/ports.ts";
+import type { Signalled, SignalRequest } from "../src/signal.ts";
 import { createSpatialRig } from "./support/spatial-bridge.ts";
 
 const APPLICATION_KEY = "test-application-key-do-not-leak";
@@ -144,7 +145,7 @@ describe("CLI output contract", () => {
     await runCli(["--help"], machine.deps);
     const human = memoryDeps();
     await runCli(["--human", "--help"], human.deps);
-    const usage = "<discover|pair|lights|set|command>";
+    const usage = "<discover|pair|lights|set|command|signal>";
     expect((JSON.parse(machine.stdout[0] ?? "") as { usage?: string }).usage).toContain(usage);
     expect(human.stdout[1]).toContain(usage);
   });
@@ -355,6 +356,74 @@ describe("lights", () => {
     expect(line).toMatchObject({ kind: "light_set", id: "light-1", warnings });
     expect(outputSchema("light-set").safeParse(line).error).toBeUndefined();
     expect(stdout[1]).toBe(human);
+  });
+
+  describe("signal", () => {
+    const answer = { target: "Living room", lamps: ["Desk", "Shelf"], status: "done", warnings: [] };
+    /** Runs one command line, and says what the lights were asked for. */
+    async function signal(argv: string[], result: Partial<Signalled> = {}) {
+      const asked: SignalRequest[] = [];
+      const { deps, stdout, stderr } = memoryDeps({
+        signal: async (request) => {
+          asked.push(request);
+          return { ...answer, status: "done", ...result };
+        },
+      });
+      return { code: await runCli(argv, deps), asked, stdout, stderr };
+    }
+
+    test("reports what it did, in a line that fits its schema", async () => {
+      const { code, asked, stdout } = await signal(["signal", "living", "room"]);
+      expect([code, asked]).toEqual([0, [{ target: "living room" }]]);
+      const line: unknown = JSON.parse(stdout[0] ?? "");
+      expect(line).toEqual({ _schema: { id: "better-hue-lights.cli.signal", version: "1.0.0" }, kind: "signal", ...answer });
+      expect(outputSchema("signal").safeParse(line).error).toBeUndefined();
+    });
+
+    test("passes on its color, pulses and style", async () => {
+      const { asked } = await signal(["signal", "desk", "--color", "red", "--pulses", "3", "--style", "pulse"]);
+      expect(asked).toEqual([{ target: "desk", color: "red", pulses: 3, style: "pulse" }]);
+    });
+
+    test.each([
+      ["done", {}, "Signaled Living room, 2 lamps"],
+      ["done with one lamp and a warning", { lamps: ["Desk"], warnings: ["Desk may not have followed"] }, "Signaled Living room, 1 lamp. Warning: Desk may not have followed"],
+      ["cancelled", { status: "cancelled" as const }, "The signal on Living room ended early, because something else needed its lamps"],
+    ])("that is %s reads well", async (_name, result, line) => {
+      expect((await signal(["--human", "signal", "desk"], result)).stdout).toEqual([line]);
+    });
+
+    test.each([
+      ["no target", ["signal"], 2, "signal needs"],
+      ["an unknown color", ["signal", "desk", "--color", "mauve"], 1, "--color needs one of amber, green, red, blue"],
+      ["a color without a value", ["signal", "desk", "--color"], 1, "--color needs one of"],
+      ["too many pulses", ["signal", "desk", "--pulses", "5"], 1, "--pulses needs a number from 1 to 4"],
+      ["no pulses", ["signal", "desk", "--pulses", "0"], 1, "--pulses needs a number from 1 to 4"],
+      ["an unknown style", ["signal", "desk", "--style", "strobe"], 1, "--style needs one of breathe, pulse"],
+    ])("with %s is refused", async (_name, argv, code, message) => {
+      const run = await signal(argv);
+      expect([run.code, run.asked]).toEqual([code, []]);
+      expect(run.stderr.join()).toContain(message);
+    });
+
+    async function signalWithKeysIn(configDir: string): Promise<string> {
+      const { deps, stderr } = memoryDeps();
+      const { signal: real } = productionDeps(undefined, configDir);
+      expect(await runCli(["signal", "desk"], { ...deps, ...(real === undefined ? {} : { signal: () => real({ target: "desk" }) }) })).toBe(1);
+      return stderr.join();
+    }
+
+    test("without a bridge says that none is paired", async () => {
+      expect(await signalWithKeysIn(scratchConfig())).toContain("not paired");
+    });
+
+    test("opens the bridge with the keys in its own config folder", async () => {
+      const configDir = scratchConfig();
+      writeFileSync(join(configDir, "credentials.json"), "{}");
+      const message = await signalWithKeysIn(configDir);
+      expect(message).not.toBe("");
+      expect(message).not.toContain("not paired");
+    });
   });
 
   test("command puts the bridge's warning in its result", async () => {

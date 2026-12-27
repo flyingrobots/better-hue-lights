@@ -50,7 +50,12 @@ export async function setRoom(
   // Checked before anything on its lamps is ended.
   groupOf(room);
   const warnings = await lamps.write(room.lightIds, () => writeRoom(session, house, room.id, { on, brightness }));
-  return { room: room.name, on: on ?? (brightness === undefined ? null : true), brightness: brightness ?? null, warnings };
+  return roomSet(room.name, on, brightness, warnings);
+}
+
+/** A brightness turns the room on. */
+export function roomSet(room: string, on: boolean | undefined, brightness: number | undefined, warnings: string[]): RoomSet {
+  return { room, on: on ?? (brightness === undefined ? null : true), brightness: brightness ?? null, warnings };
 }
 
 export async function recallScene(lamps: LampOwner, session: HueSession, house: House, sceneName: string, roomName: string): Promise<ScenePlayed> {

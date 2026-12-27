@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildStages, fileFloorplan, type Floorplan, type Stage } from "../src/floorplan.ts";
+import { buildStages, fileFloorplan, type Floorplan, type Stage, resolveStage } from "../src/floorplan.ts";
 import { fetchChannelLights, fetchEntertainmentAreas } from "../src/hue-session.ts";
 import { createSpatialRig, LIVING_AREA, MIXED_AREA, type BridgeOptions } from "./support/spatial-bridge.ts";
 
@@ -93,4 +93,12 @@ describe("floorplan file", () => {
     await writeFile(path, text);
     await expect(fileFloorplan(path).read()).rejects.toThrow(`floorplan.json is damaged; fix or delete ${path}`);
   });
+});
+
+// Oracle: people name rooms, so a room wins, whatever order the stages come in.
+test("a room comes before a zone and an entertainment area with the same name", () => {
+  const stages = (["area", "zone", "room"] as const).map((kind) => ({ id: `the-${kind}`, name: "Living", kind }));
+  expect(resolveStage("living", stages).id).toBe("the-room");
+  expect(resolveStage("living", stages.slice(0, 2)).id).toBe("the-zone");
+  expect(resolveStage("the-area", stages).id).toBe("the-area");
 });

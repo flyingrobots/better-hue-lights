@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { APP_NAME } from "./app-name.ts";
 import { ANIMATIONS, type AnimationName } from "./command.ts";
 import { executeCommand, type CommandResult } from "./control.ts";
 import { MAX_CHANNELS, MAX_LEVEL } from "./entertainment.ts";
 import { positionsSchema } from "./floorplan.ts";
 import type { House, HouseScene } from "./house.ts";
+import { patternSchema } from "./hue-control.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature } from "./scene-thumbs.ts";
@@ -13,10 +15,6 @@ import { refusal } from "./request-guard.ts";
 import { signalSchema } from "./signal.ts";
 import { createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
 import type { SpaceUndo } from "./space-undo.ts";
-import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS } from "./spatial-shaders.ts";
-
-/** What the health check answers with, so that a client knows this server from any other. */
-export const APP_NAME = "better-hue-lights";
 
 const commandSchema = z.object({
   text: z.string().trim().min(1).max(240),
@@ -36,14 +34,6 @@ const entertainmentStartSchema = z.object({
     .array(z.object({ channelId: z.number().int().min(0).max(255), r: levelSchema, g: levelSchema, b: levelSchema }))
     .max(MAX_CHANNELS)
     .default([]),
-});
-
-const spatialStartSchema = z.object({
-  /** The id of an entertainment area, a room, or a zone. */
-  stage: z.string().trim().min(1),
-  shader: z.enum(SPATIAL_SHADERS),
-  speed: z.number().min(MIN_SPEED).max(MAX_SPEED).default(1),
-  intensity: z.number().min(0).max(1).default(1),
 });
 
 const floorplanSaveSchema = z.object({ points: positionsSchema });
@@ -245,7 +235,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   }
 
   if (request.method === "POST" && url.pathname === "/api/spatial/start") {
-    const settings = spatialStartSchema.parse(await readJson(request));
+    const settings = patternSchema.parse(await readJson(request));
     return json({ ok: true, running: await lamps.startPattern(deps.session(), settings) });
   }
 

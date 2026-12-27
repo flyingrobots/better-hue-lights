@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { hostname as osHostname } from "node:os";
 import { join } from "node:path";
-import { executeCommand } from "./control.ts";
+import { openControl } from "./control-host.ts";
 import { credentialsPath, defaultConfigDir } from "./config-dir.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
 import { bridgeConfigSchema, deviceType, parseLightList, parsePairResponse } from "./bridge-payloads.ts";
@@ -15,8 +15,9 @@ import { schemaRef, type CliMessage, type ErrorMessage } from "./messages.ts";
 import type { BridgeSighting, CliDeps } from "./ports.ts";
 import { writePrivateFile } from "./private-file.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
+import { MAX_PULSES, SIGNAL_COLORS, SIGNAL_STYLES, type SignalRequest } from "./signal.ts";
 
-const COMMANDS = ["discover", "pair", "lights", "set", "command"] as const;
+const COMMANDS = ["discover", "pair", "lights", "set", "command", "signal"] as const;
 type CommandName = (typeof COMMANDS)[number];
 
 type ParsedArgs = {
@@ -29,6 +30,8 @@ type ParsedArgs = {
   lightId: string | null;
   on: boolean | null;
   brightness: number | null;
+  /** How to signal, as far as the flags say. */
+  signal: Omit<SignalRequest, "target">;
   words: string[];
 };
 
@@ -57,6 +60,8 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
         return await setLight(deps, args);
       case "command":
         return await runSpokenCommand(deps, args);
+      case "signal":
+        return await signalLamps(deps, args);
       default: {
         const exhaustive: never = args.command;
         return fail(deps, args.human, 2, "usage", `unknown command: ${exhaustive}`);
@@ -79,6 +84,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     lightId: null,
     on: null,
     brightness: null,
+    signal: {},
     words: [],
   };
   const positional: string[] = [];
@@ -133,6 +139,23 @@ function parseArgs(argv: string[]): ParsedArgs {
       i += 1;
       continue;
     }
+    if (arg === "--color") {
+      parsed.signal.color = oneOf(SIGNAL_COLORS, arg, argv[i + 1]);
+      i += 1;
+      continue;
+    }
+    if (arg === "--style") {
+      parsed.signal.style = oneOf(SIGNAL_STYLES, arg, argv[i + 1]);
+      i += 1;
+      continue;
+    }
+    if (arg === "--pulses") {
+      const pulses = Number(argv[i + 1]);
+      if (!Number.isInteger(pulses) || pulses < 1 || pulses > MAX_PULSES) throw new Error(`--pulses needs a number from 1 to ${MAX_PULSES}`);
+      parsed.signal.pulses = pulses;
+      i += 1;
+      continue;
+    }
     if (arg.startsWith("-")) throw new Error(`unknown flag: ${arg}`);
     positional.push(arg);
   }
@@ -140,6 +163,12 @@ function parseArgs(argv: string[]): ParsedArgs {
   parsed.lightId = positional[1] ?? null;
   parsed.words = positional.slice(1);
   return parsed;
+}
+
+function oneOf<T extends string>(values: readonly T[], flag: string, given: string | undefined): T {
+  const value = values.find((candidate) => candidate === given);
+  if (value === undefined) throw new Error(`${flag} needs one of ${values.join(", ")}`);
+  return value;
 }
 
 function isCommand(value: string): value is CommandName {
@@ -271,8 +300,17 @@ async function runSpokenCommand(deps: CliDeps, args: ParsedArgs): Promise<number
       }),
     );
   }
-  // An effect runs in this process, so it would end with it and leave the lamps at its last step.
+  // Without a web server the effect runs in this process, so it would end with it and leave the lamps at its last step.
   await deps.finishEffect?.();
+  return 0;
+}
+
+async function signalLamps(deps: CliDeps, args: ParsedArgs): Promise<number> {
+  const target = args.words.join(" ").trim();
+  if (target.length === 0) return fail(deps, args.human, 2, "usage", "signal needs a light, a room or a zone");
+  if (deps.signal === undefined) return fail(deps, args.human, 1, "not_paired", "pair with the bridge before signaling with a lamp");
+  const signalled = await deps.signal({ target, ...args.signal });
+  emit(deps, args.human, { _schema: schemaRef("better-hue-lights.cli.signal"), kind: "signal", ...signalled });
   return 0;
 }
 
@@ -355,7 +393,9 @@ function emitHelp(deps: CliDeps, human: boolean, command: string | null): void {
     deps.stdout("pair [--bridge HOST]     wait for the link button, store the key, then exit 0");
     deps.stdout("lights                   list lights");
     deps.stdout("set ID [--on|--off] [--brightness 0-100]");
-    deps.stdout("command WORDS            run a spoken or typed room, scene, or animation instruction; an effect runs until it ends or you press Ctrl-C");
+    deps.stdout("command WORDS            run a spoken or typed room, scene, or animation instruction; an effect runs until it ends or you press Ctrl-C, or in the web server when that is up");
+    deps.stdout(`signal TARGET [--color ${SIGNAL_COLORS.join("|")}] [--pulses 1-${MAX_PULSES}] [--style ${SIGNAL_STYLES.join("|")}]`);
+    deps.stdout("                         blink a light or a room, then put it back exactly as it was");
     deps.stdout("Default output is JSON Lines. Pass --human for prose.");
     return;
   }
@@ -387,6 +427,8 @@ function outputSchemaFor(command: string | null): string {
       return "better-hue-lights.cli.light_set";
     case "command":
       return "better-hue-lights.cli.command_result";
+    case "signal":
+      return "better-hue-lights.cli.signal";
     default:
       return "better-hue-lights.cli.help";
   }
@@ -403,6 +445,7 @@ function emitSchema(deps: CliDeps, human: boolean): void {
     "better-hue-lights.cli.light.schema.json",
     "better-hue-lights.cli.light-set.schema.json",
     "better-hue-lights.cli.command-result.schema.json",
+    "better-hue-lights.cli.signal.schema.json",
     "better-hue-lights.cli.error.schema.json",
   ];
   for (const name of names) {
@@ -438,7 +481,12 @@ function humanLine(message: CliMessage): string {
     case "light":
       return `${message.name}  ${message.on ? "on" : "off"}  ${message.brightness ?? "-"}%  ${message.id}`;
     case "light_set":
-      return [`Updated ${message.id}`, ...message.warnings.map((warning) => `Warning: ${warning}`)].join(". ");
+      return withWarnings(`Updated ${message.id}`, message.warnings);
+    case "signal": {
+      const count = `${message.lamps.length} ${message.lamps.length === 1 ? "lamp" : "lamps"}`;
+      const line = message.status === "done" ? `Signaled ${message.target}, ${count}` : `The signal on ${message.target} ended early, because something else needed its lamps`;
+      return withWarnings(line, message.warnings);
+    }
     case "error":
       return message.message;
     default: {
@@ -446,6 +494,10 @@ function humanLine(message: CliMessage): string {
       return String(exhaustive);
     }
   }
+}
+
+function withWarnings(line: string, warnings: readonly string[]): string {
+  return [line, ...warnings.map((warning) => `Warning: ${warning}`)].join(". ");
 }
 
 function fail(deps: CliDeps, human: boolean, code: number, errorCode: string, message: string): number {
@@ -460,10 +512,18 @@ function fail(deps: CliDeps, human: boolean, code: number, errorCode: string, me
   return code;
 }
 
-/** `session` opens the paired bridge. The keys are kept in `configDir`. */
-export function productionDeps(session: () => HueSession = openSession, configDir = defaultConfigDir()): CliDeps {
+/** Everything on disk is kept in `configDir`: the keys that `session` opens the bridge with, and the Spaces. */
+export function productionDeps(
+  session: () => HueSession = () => openSession(credentialsPath(configDir)),
+  configDir = defaultConfigDir(),
+): CliDeps {
   const path = credentialsPath(configDir);
   const lamps = openLamps();
+  const control = openControl(session, lamps, configDir);
+  /** A signal only ends what moves the lamps. The command is still waiting for that, so it reports the end and exits by itself. */
+  const endMotionOnSignal = (): void => {
+    shutDownOn(["SIGINT", "SIGTERM", "SIGHUP"], lampStops(lamps), { setTimer: () => () => undefined, exit: () => undefined, log: () => undefined });
+  };
   return {
     stdout: (line) => {
       process.stdout.write(`${line}\n`);
@@ -482,10 +542,13 @@ export function productionDeps(session: () => HueSession = openSession, configDi
       return readFileSync(path, "utf8");
     },
     writeCredentials: (text) => writePrivateFile(path, text),
-    executeText: async (text) => executeCommand(lamps, session(), text),
+    executeText: control.run,
+    signal: (request) => {
+      endMotionOnSignal();
+      return control.signal(request);
+    },
     finishEffect: () => {
-      // The signal only ends the effect. The command is still waiting for it, so it reports a failure and exits by itself.
-      shutDownOn(["SIGINT", "SIGTERM", "SIGHUP"], lampStops(lamps), { setTimer: () => () => undefined, exit: () => undefined, log: () => undefined });
+      endMotionOnSignal();
       return lamps.effects.finish();
     },
   };

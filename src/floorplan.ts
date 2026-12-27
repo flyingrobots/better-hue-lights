@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { floorplanPath } from "./config-dir.ts";
-import type { EntertainmentArea, House, HouseLight, HouseRoom } from "./house.ts";
+import { resolvePlace, type EntertainmentArea, type House, type HouseLight, type HouseRoom } from "./house.ts";
 import { jsonFile, type JsonFile } from "./json-file.ts";
 import type { Point } from "./spatial-shaders.ts";
 
@@ -79,6 +79,11 @@ function channelPoints(area: EntertainmentArea, channelLights: ReadonlyMap<strin
     const name = light?.name ?? `Channel ${id}`;
     return { ...at, id: segment === 0 ? lightId : `${lightId}:${segment}`, name: segment === 0 ? name : `${name} ${segment + 1}`, lightId, reachable: light?.reachable ?? null };
   });
+}
+
+/** A room comes before a zone and an area with the same name, because people name rooms. */
+export function resolveStage<S extends Pick<Stage, "id" | "name" | "kind">>(query: string, stages: readonly S[]): S {
+  return resolvePlace(query, stages, ["room", "zone", "area"], "room or entertainment area");
 }
 
 /** Where a room's lamps start, since the bridge only knows places in an area: from left to right, and in two rows. */

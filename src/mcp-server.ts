@@ -2,31 +2,34 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 import { ANIMATIONS } from "./command.ts";
-import { executeCommand, recallScene, setRoom } from "./control.ts";
+import { openControl } from "./control-host.ts";
+import { patternSchema, type HueControl } from "./hue-control.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
 import { openLamps } from "./lamp-host.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
+import { signalSchema } from "./signal.ts";
+import { SPATIAL_SHADERS } from "./spatial-shaders.ts";
 
 /** Serves one agent over standard input and output until it leaves. */
 export function serveHue(open: () => HueSession = openSession, lamps: LampOwner = openLamps()): void {
-  void serveStdio(() => createHueServer(open, lamps));
+  void serveStdio(() => createHueServer(openControl(open, lamps)));
   const end = shutDownOn(["SIGTERM", "SIGINT", "SIGHUP"], lampStops(lamps));
   // An agent leaves by closing standard input, and its client kills this process a few seconds later.
   process.stdin.once("end", end);
 }
 
-function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
+function createHueServer(control: HueControl): McpServer {
   const server = new McpServer({ name: "better-hue-lights", version: "0.1.0" });
 
   server.registerTool(
     "house_snapshot",
     {
-      description: "List rooms, zones, lights, and scenes on the paired Hue bridge. Zones are in rooms, with kind \"zone\".",
+      description: "List rooms, zones, lights, and scenes on the paired Hue bridge, and what is running. Zones are in rooms, with kind \"zone\".",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => textResult(await withSession(open, (session) => session.snapshot())),
+    async () => textResult(await control.house()),
   );
 
   server.registerTool(
@@ -39,13 +42,7 @@ function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
         brightness: z.number().min(0).max(100).optional(),
       }),
     },
-    async ({ room, on, brightness }) =>
-      textResult(
-        await withSession(open, async (session) => {
-          const house = await session.snapshot();
-          return setRoom(lamps, session, house, room, on, brightness);
-        }),
-      ),
+    async ({ room, on, brightness }) => textResult(await control.setRoom(room, on, brightness)),
   );
 
   server.registerTool(
@@ -57,13 +54,7 @@ function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
         room: z.string(),
       }),
     },
-    async ({ scene, room }) =>
-      textResult(
-        await withSession(open, async (session) => {
-          const house = await session.snapshot();
-          return recallScene(lamps, session, house, scene, room);
-        }),
-      ),
+    async ({ scene, room }) => textResult(await control.recallScene(scene, room)),
   );
 
   server.registerTool(
@@ -75,8 +66,7 @@ function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
         animation: z.enum(ANIMATIONS),
       }),
     },
-    async ({ room, animation }) =>
-      textResult(await withSession(open, (session) => lamps.startEffect(session, room, animation))),
+    async ({ room, animation }) => textResult(await control.startEffect(room, animation)),
   );
 
   server.registerTool(
@@ -85,7 +75,64 @@ function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
       description: "Stop the running room animation and restore the previous light state.",
       inputSchema: z.object({}),
     },
-    async () => textResult(await lamps.stopEffect()),
+    async () => textResult(await control.stopEffect()),
+  );
+
+  server.registerTool(
+    "list_spaces",
+    {
+      description: "List the spaces: saved states of the whole house, such as All off. Each has an id, a title, and what it does.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => textResult(await control.spaces()),
+  );
+
+  server.registerTool(
+    "apply_space",
+    {
+      description: "Set the whole house to a space. This changes every room the space covers and ends what is running, so use it only when the person asked for it.",
+      inputSchema: z.object({ space: z.string().describe("Title or id from list_spaces") }),
+    },
+    async ({ space }) => textResult(await control.applySpace(space)),
+  );
+
+  server.registerTool(
+    "start_pattern",
+    {
+      description: `Move a light pattern across the lamps of a room, a zone or an entertainment area. Patterns: ${SPATIAL_SHADERS.join(", ")}. It returns immediately and runs until stop_pattern, which restores the previous light state.`,
+      inputSchema: z.object({
+        room: z.string().describe("Room, zone or entertainment area name"),
+        shader: patternSchema.shape.shader,
+        speed: patternSchema.shape.speed,
+        intensity: patternSchema.shape.intensity.describe("From 0, which is black, to 1"),
+      }),
+    },
+    async ({ room, ...settings }) => textResult(await control.startPattern({ stage: room, ...settings })),
+  );
+
+  server.registerTool(
+    "stop_pattern",
+    {
+      description: "Stop the running light pattern and restore the previous light state.",
+      inputSchema: z.object({}),
+    },
+    async () => textResult(await control.stopPattern()),
+  );
+
+  server.registerTool(
+    "signal_lamp",
+    {
+      description:
+        "Blink a lamp or a room to tell the person something, such as amber when a build waits for them, green when it passed, or red when it failed. The lamps then go back to exactly how they were, and the tool answers after a few seconds. It is refused while an animation or a pattern uses the lamps, and it ends early when somebody changes them.",
+      inputSchema: z.object({
+        target: signalSchema.shape.target.describe("Light, room or zone, by name or id. One lamp disturbs less than a room."),
+        color: signalSchema.shape.color.describe("A name, or CIE xy"),
+        pulses: signalSchema.shape.pulses,
+        style: signalSchema.shape.style.describe("breathe is slow and soft, pulse is quicker"),
+      }),
+    },
+    async (request) => textResult(await control.signal(request)),
   );
 
   server.registerTool(
@@ -97,14 +144,10 @@ function createHueServer(open: () => HueSession, lamps: LampOwner): McpServer {
         text: z.string().describe("The words the person said or typed"),
       }),
     },
-    async ({ text }) => textResult(await withSession(open, (session) => executeCommand(lamps, session, text))),
+    async ({ text }) => textResult(await control.run(text)),
   );
 
   return server;
-}
-
-async function withSession<T>(open: () => HueSession, fn: (session: HueSession) => Promise<T> | T): Promise<T> {
-  return fn(open());
 }
 
 function textResult(value: unknown): { content: Array<{ type: "text"; text: string }> } {

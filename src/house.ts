@@ -319,18 +319,24 @@ function readHomeGroupedLightId(bridgeHomeJson: string): string | null {
 }
 
 type Named = { id: string; name: string };
-type NamedRoom = Named & Pick<HouseRoom, "kind">;
+type Place<Kind extends string> = Named & { kind: Kind };
 
 /** Takes any house, whole or only the part a client keeps, and gives back the room as it is in there. */
-export function resolveRoom<Room extends NamedRoom>(query: string, house: { rooms: readonly Room[] }): Room {
-  const byId = house.rooms.find((room) => room.id === query);
+export function resolveRoom<Room extends Place<HouseRoom["kind"]>>(query: string, house: { rooms: readonly Room[] }): Room {
+  return resolvePlace(query, house.rooms, ["room", "zone"], "room");
+}
+
+/**
+ * Finds a place by its id, its name, or a part of its name. The kinds come in order, so "living" still means the Living room
+ * when a zone is named Living + Dining.
+ */
+export function resolvePlace<Kind extends string, P extends Place<Kind>>(query: string, places: readonly P[], kinds: readonly Kind[], noun: string): P {
+  const byId = places.find((place) => place.id === query);
   if (byId !== undefined) return byId;
   const needle = normalize(query);
-  const rooms = house.rooms.filter(isRoom);
-  const named = (pool: readonly Room[]) => pool.filter((room) => normalize(room.name) === needle);
-  // A room comes before a zone, so "living" still means the Living room when a zone is named Living + Dining.
-  const pools = [named(rooms), named(house.rooms), rooms.filter((room) => normalize(room.name).includes(needle))];
-  return resolveNamed(query, pools.find((pool) => pool.length > 0) ?? house.rooms, "room");
+  const matches = [(name: string) => normalize(name) === needle, (name: string) => normalize(name).includes(needle)];
+  const pools = matches.flatMap((fits) => kinds.map((kind) => places.filter((place) => place.kind === kind && fits(place.name))));
+  return resolveNamed(query, pools.find((pool) => pool.length > 0) ?? places, noun);
 }
 
 export function resolveScene<Scene extends Named & Pick<HouseScene, "roomId">>(query: string, house: { scenes: readonly Scene[] }, room: Named | null): Scene {
@@ -364,7 +370,7 @@ export function resolveEntertainmentArea(query: string, areas: readonly Entertai
   return areas.find((area) => area.id === query) ?? resolveNamed(query, areas, "entertainment area");
 }
 
-export function resolveNamed<T extends { name: string }>(query: string, items: readonly T[], kind: string): T {
+function resolveNamed<T extends { name: string }>(query: string, items: readonly T[], kind: string): T {
   const needle = normalize(query);
   const exact = items.filter((item) => normalize(item.name) === needle);
   if (exact.length === 1 && exact[0] !== undefined) return exact[0];
