@@ -34,6 +34,11 @@ function restoreBody(lamp: HouseLight, fadeMs: number): string {
   });
 }
 
+/** Two things that ended together, as one. */
+export function joinStops(a: MotionStop, b: MotionStop): MotionStop {
+  return { status: a.status === "stopped" ? a.status : b.status, warnings: unique([...a.warnings, ...b.warnings]) };
+}
+
 export function unique(problems: readonly string[]): string[] {
   return [...new Set(problems)];
 }

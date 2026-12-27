@@ -137,6 +137,25 @@ describe("house feed", () => {
     expect(browser.messages()).toEqual([{ event: "spatial", data: { activeSpatial } }, { event: "spatial", data: { activeSpatial: null } }]);
   });
 
+  // Oracle: with the signal hidden, nothing has changed, so there is nothing to send.
+  test("sends nothing about a lamp that only signals, and everything about the others", async () => {
+    const rig = createRig();
+    const browser = rig.browse();
+    await rig.clock.advance(0);
+    browser.clear();
+    rig.setSteady((house) => ({ ...house, lights: house.lights.map((light) => (light.id === lamp.id ? lamp : light)) }));
+    rig.events({ kind: "light", id: "light-a", brightness: 80 });
+    await rig.clock.advance(100);
+    expect(browser.messages()).toEqual([]);
+    const late = rig.browse();
+    await rig.clock.advance(100);
+    expect(late.messages()).toMatchObject([{ event: "house", data: { lights: [{ brightness: 70 }] } }]);
+    rig.setSteady((house) => house);
+    rig.events({ kind: "light", id: "light-a", brightness: 20 });
+    await rig.clock.advance(100);
+    expect(browser.messages()).toMatchObject([{ event: "patch", data: { lights: [{ brightness: 20 }] } }]);
+  });
+
   test("a closed browser stops receiving", async () => {
     const rig = createRig();
     const browser = rig.browse();
@@ -203,6 +222,7 @@ function createRig() {
   let lightReads = 0;
   let connections = 0;
   let handlers: BridgeEventHandlers | null = null;
+  let steady = (house: House): House => house;
   const store = (house: House): House => {
     cached = { ...house, revision };
     revision += 1;
@@ -231,6 +251,7 @@ function createRig() {
       connections += 1;
       handlers = given;
     },
+    steady: (house) => steady(house),
     present: (house) => house,
     setTimer: clock.setTimer,
     log: () => undefined,
@@ -240,6 +261,9 @@ function createRig() {
     feed,
     connections: () => connections,
     lightReads: () => lightReads,
+    setSteady: (next: (house: House) => House) => {
+      steady = next;
+    },
     setBridge: (house: House | null) => {
       bridge = house;
     },

@@ -6,6 +6,7 @@ import { sceneSignature } from "../src/scene-thumbs.ts";
 import { createSpaces, type Space } from "../src/space-mode.ts";
 import { createSpaceUndo } from "../src/space-undo.ts";
 import { handleApi as handle, type WebApiDeps } from "../src/web-api.ts";
+import { runUntil } from "./support/clock.ts";
 import { idleLamps } from "./support/idle-lamps.ts";
 import { createSpatialRig, MIXED_AREA, type BridgeOptions } from "./support/spatial-bridge.ts";
 
@@ -498,7 +499,7 @@ describe("entertainment API", () => {
 
   test("starts a stream, reports it, and stops it", async () => {
     const api = entertainmentApi();
-    const stream = { areaId: AREA, area: "Music area", framesSent: 1, runningMs: 0 };
+    const stream = { areaId: AREA, area: "Music area", lightIds: ["light-a"], framesSent: 1, runningMs: 0 };
     const started = await api.call("POST", "/api/entertainment/start", { area: "music", channels: [red] });
     expect(started.status).toBe(200);
     expect(await started.json()).toEqual({ ok: true, stream });
@@ -715,6 +716,97 @@ describe("a room effect and other requests", () => {
     expect(phases(api)).toEqual(["step", "restore"]);
     expect(stopped.house.lights).toEqual(before);
   });
+});
+
+describe("signal API", () => {
+  /** Asks, and lets the clock run until the answer is there. */
+  async function ask(api: ReturnType<typeof spatialApi>, method: string, path: string, body?: unknown): Promise<any> {
+    const answer = api.read(method, path, body);
+    await runUntil(api.rig.clock, answer);
+    return answer;
+  }
+  async function midSignal(target: string) {
+    const api = spatialApi({ writeMs: 20 });
+    const before = structuredClone(api.rig.lamps);
+    const answer = api.read("POST", "/api/signal", { target });
+    // The request is read outside the clock.
+    while (api.rig.writes.length === 0) await new Promise((resolve) => setImmediate(resolve));
+    await api.rig.clock.advance(700);
+    expect(api.rig.lamps["lamp-a"]).not.toEqual(before["lamp-a"]);
+    return { api, before, answer };
+  }
+
+  test("blinks a lamp, and answers when it is back", async () => {
+    const api = spatialApi();
+    const before = structuredClone(api.rig.lamps);
+    expect(await ask(api, "POST", "/api/signal", { target: "The lamp-a", color: "green", pulses: 1, style: "pulse" })).toEqual({ ok: true, target: "The lamp-a", lamps: ["The lamp-a"], status: "done", warnings: [] });
+    expect(api.rig.writes.map(({ body }) => (body.dimming as { brightness: number }).brightness)).toEqual([80, 10, 70]);
+    expect(api.rig.lamps).toEqual(before);
+  });
+
+  test.each([
+    ["no target", {}],
+    ["an unknown target", { target: "garage" }],
+    ["an unknown color", { target: "lamp-a", color: "mauve" }],
+    ["too many pulses", { target: "lamp-a", pulses: 5 }],
+    ["an unknown style", { target: "lamp-a", style: "strobe" }],
+  ])("refuses %s and leaves the bridge alone", async (_name, body) => {
+    const api = spatialApi();
+    expect((await api.call("POST", "/api/signal", body)).status).toBe(400);
+    expect(api.rig.writes).toEqual([]);
+  });
+
+  // Oracle: a second house that hears only this request. So the request lands last, and nothing of the signal is left.
+  test.each([
+    ["a write to its lamp", "PUT", "/api/lights/lamp-a", { brightness: 30 }],
+    ["a write to its room", "PUT", "/api/rooms/room-living", { on: false }],
+    ["a write to a zone that shares a lamp", "PUT", "/api/rooms/zone-both", { brightness: 55 }],
+    ["putting its room back", "POST", "/api/rooms/room-living/restore", { lights: ["lamp-a", "lamp-b", "lamp-c", "plug-p"].map((id) => ({ id, on: false, brightness: null, xy: null, mirek: null, color: false })) }],
+    ["a scene in its room", "POST", "/api/scenes/scene-1/recall", {}],
+    ["a space", "POST", "/api/spaces/off", {}],
+    ["a typed command for its room", "POST", "/api/command", { text: "turn the living room off" }],
+  ])("%s ends the signal and lasts", async (_name, method, path, body) => {
+    const { api, answer } = await midSignal("Living room");
+    expect(await ask(api, method, path, body)).toMatchObject({ ok: true });
+    expect((await answer).status).toBe("cancelled");
+    const written = api.rig.writes.length;
+    await api.rig.clock.advance(10_000);
+    expect(api.rig.writes).toHaveLength(written);
+    const oracle = spatialApi();
+    await oracle.read(method, path, body);
+    expect(api.rig.lamps).toEqual(oracle.rig.lamps);
+  });
+
+  test("undoing a space after a signal gives back the light from before both", async () => {
+    const { api, before } = await midSignal("Living room");
+    await ask(api, "POST", "/api/spaces/off", {});
+    await ask(api, "POST", "/api/spaces/undo");
+    expect(api.rig.lamps).toEqual(before);
+  });
+
+  test("the house does not show a signal", async () => {
+    const quiet = (await spatialApi().read("GET", "/api/house")).lights;
+    const { api } = await midSignal("Living room");
+    expect((await api.read("GET", "/api/house")).lights).toEqual(quiet);
+    expect((await ask(api, "PUT", "/api/lights/lamp-d", { on: false })).house.lights.slice(0, 4)).toEqual(quiet.slice(0, 4));
+  });
+
+  test("a space saved from the house in the middle of a signal has the light from before it", async () => {
+    const save = { title: "Now", current: true };
+    const quiet = (await spatialApi().read("POST", "/api/spaces", save)).space.actions;
+    const { api } = await midSignal("Living room");
+    await api.read("GET", "/api/house");
+    expect((await api.read("POST", "/api/spaces", save)).space.actions).toEqual(quiet);
+  });
+});
+
+test("the health check names the app, and asks no bridge", async () => {
+  const response = await handleApi(new Request("http://hue.local/api/health"), {
+    session: () => {
+      throw new Error("not paired");
+    },
+  });
+  expect([response?.status, await response?.json()]).toEqual([200, { app: "better-hue-lights" }]);
 });
 
 /** What reached the bridge, by the fade each sender uses, with repeats left out. */

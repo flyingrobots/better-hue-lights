@@ -1,19 +1,22 @@
 import { z } from "zod";
 import { ANIMATIONS, type AnimationName } from "./command.ts";
 import { executeCommand, type CommandResult } from "./control.ts";
-import type { ActiveAnimation } from "./effect-engine.ts";
 import { MAX_CHANNELS, MAX_LEVEL } from "./entertainment.ts";
 import { positionsSchema } from "./floorplan.ts";
 import type { House, HouseScene } from "./house.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
-import { ensureSceneThumb, readThumbFile, sceneSignature, thumbUrl } from "./scene-thumbs.ts";
+import { ensureSceneThumb, readThumbFile, sceneSignature } from "./scene-thumbs.ts";
 import { lightPatchSchema, playScene, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
+import { publicHouse, type PublicHouse } from "./public-house.ts";
 import { refusal } from "./request-guard.ts";
+import { signalSchema } from "./signal.ts";
 import { createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
 import type { SpaceUndo } from "./space-undo.ts";
-import type { SpatialStatus } from "./spatial-engine.ts";
 import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS } from "./spatial-shaders.ts";
+
+/** What the health check answers with, so that a client knows this server from any other. */
+export const APP_NAME = "better-hue-lights";
 
 const commandSchema = z.object({
   text: z.string().trim().min(1).max(240),
@@ -83,6 +86,11 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   const spaces = deps.spaces ?? storedSpaces;
   const { lamps } = deps;
   const shown = (house: House): PublicHouse => publicHouse(house, lamps);
+  if (request.method === "GET" && url.pathname === "/api/health") {
+    // Tells a program that it has found this server and not another one. It asks no bridge, so it is quick.
+    return json({ app: APP_NAME });
+  }
+
   if (request.method === "GET" && url.pathname === "/api/house") {
     const house = await deps.session().snapshot({ fresh: true });
     return json(shown(house));
@@ -164,7 +172,8 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   if (request.method === "POST" && url.pathname === "/api/spaces") {
     const save = spaceSaveSchema.parse(await readJson(request));
     const house = await deps.session().snapshot();
-    const space = await spaces.save(house, save);
+    // A room that signals is saved in its own light.
+    const space = await spaces.save(lamps.steady(house), save);
     return json({ ok: true, space, spaces: await spaces.list(house) });
   }
 
@@ -197,6 +206,11 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const result = await executeCommand(lamps, session, body.text);
     return json({ ok: true, result: summarize(result), warnings: "warnings" in result ? result.warnings : [], house: shown(await session.refreshLights()) });
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/signal") {
+    const signal = signalSchema.parse(await readJson(request));
+    return json({ ok: true, ...(await lamps.signal(deps.session(), signal)) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/animations") {
@@ -257,17 +271,6 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
 
 function lightIdsIn(house: House, roomId: string | null): string[] {
   return house.rooms.find((room) => room.id === roomId)?.lightIds ?? [];
-}
-
-export type PublicHouse = House & { activeAnimation: ActiveAnimation | null; activeSpatial: SpatialStatus | null };
-
-export function publicHouse(house: House, { effects, spatial }: Pick<LampOwner, "effects" | "spatial">): PublicHouse {
-  return {
-    ...house,
-    activeAnimation: effects.status(),
-    activeSpatial: spatial.status(),
-    scenes: house.scenes.map((scene) => ({ ...scene, thumbUrl: thumbUrl(scene) })),
-  };
 }
 
 function summarize(result: CommandResult): unknown {

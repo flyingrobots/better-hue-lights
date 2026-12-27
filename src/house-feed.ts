@@ -12,6 +12,8 @@ export type HouseFeedPorts = {
   session: () => FeedSession;
   /** Opens the bridge event stream. Called once, when the first browser arrives. */
   connect: (handlers: BridgeEventHandlers) => void;
+  /** Takes the signals out of the house, so that no browser sees one. */
+  steady: (house: House) => House;
   /** Turns the cached house into what the API serves. */
   present: (house: House) => House;
   setTimer: (run: () => void, ms: number) => () => void;
@@ -89,8 +91,13 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
     }
   }
 
-  function send(): void {
+  function current(): House | null {
     const house = ports.session().applyEvents([]);
+    return house === null ? null : ports.steady(house);
+  }
+
+  function send(): void {
+    const house = current();
     if (house === null) return;
     const diff = lastSent === null ? ({ kind: "structure" } as const) : diffHouse(lastSent, house);
     lastSent = house;
@@ -135,7 +142,7 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
       // The bridge is away. The reread after it reconnects sends this browser its house.
       return;
     }
-    const house = ports.session().applyEvents([]);
+    const house = current();
     if (house === null || browser.hasHouse) return;
     lastSent ??= house;
     browser.hasHouse = true;

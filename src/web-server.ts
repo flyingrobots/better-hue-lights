@@ -7,10 +7,11 @@ import { openHueStream } from "./hue-http.ts";
 import { openSession, type LiveHueSession } from "./hue-session.ts";
 import { openLamps } from "./lamp-host.ts";
 import { writeResponse } from "./node-response.ts";
+import { publicHouse } from "./public-house.ts";
 import { parseAllowedHosts } from "./request-guard.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
 import { createSpaceUndo } from "./space-undo.ts";
-import { handleApi, publicHouse } from "./web-api.ts";
+import { handleApi } from "./web-api.ts";
 
 const host = process.env.BETTER_HUE_LIGHTS_HOST ?? "127.0.0.1";
 const port = Number(process.env.BETTER_HUE_LIGHTS_PORT ?? "4527");
@@ -45,6 +46,7 @@ const feed = createHouseFeed({
       handlers,
     );
   },
+  steady: lamps.steady,
   present: (house) => publicHouse(house, lamps),
   setTimer,
   log: console.error,

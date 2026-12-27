@@ -31,8 +31,8 @@ export function shutDownOn(signals: readonly NodeJS.Signals[], stops: ReadonlyAr
 }
 
 /** Everything that has to end so that the lamps go back to how they were. */
-export function lampStops(lamps: Pick<LampOwner, "stopStream" | "stopEffect">): Array<() => Promise<unknown>> {
-  return [lamps.stopStream, lamps.stopEffect];
+export function lampStops(lamps: Pick<LampOwner, "stopStream" | "stopEffect" | "stopSignals">): Array<() => Promise<unknown>> {
+  return [lamps.stopStream, lamps.stopEffect, lamps.stopSignals];
 }
 
 /** Runs the stops side by side, then exits, whether they worked or not. */

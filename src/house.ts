@@ -301,7 +301,7 @@ function readRoom(room: z.infer<typeof roomSchema>, kind: HouseRoom["kind"], lig
   };
 }
 
-export function isRoom(room: HouseRoom): boolean {
+export function isRoom(room: Pick<HouseRoom, "kind">): boolean {
   return room.kind === "room";
 }
 
@@ -318,31 +318,53 @@ function readHomeGroupedLightId(bridgeHomeJson: string): string | null {
   return null;
 }
 
-export function resolveRoom(query: string, house: House): HouseRoom {
+type Named = { id: string; name: string };
+type NamedRoom = Named & Pick<HouseRoom, "kind">;
+
+/** Takes any house, whole or only the part a client keeps, and gives back the room as it is in there. */
+export function resolveRoom<Room extends NamedRoom>(query: string, house: { rooms: readonly Room[] }): Room {
   const byId = house.rooms.find((room) => room.id === query);
   if (byId !== undefined) return byId;
   const needle = normalize(query);
   const rooms = house.rooms.filter(isRoom);
-  const named = (pool: HouseRoom[]) => pool.filter((room) => normalize(room.name) === needle);
+  const named = (pool: readonly Room[]) => pool.filter((room) => normalize(room.name) === needle);
   // A room comes before a zone, so "living" still means the Living room when a zone is named Living + Dining.
   const pools = [named(rooms), named(house.rooms), rooms.filter((room) => normalize(room.name).includes(needle))];
   return resolveNamed(query, pools.find((pool) => pool.length > 0) ?? house.rooms, "room");
 }
 
-export function resolveScene(query: string, house: House, room: HouseRoom | null): HouseScene {
+export function resolveScene<Scene extends Named & Pick<HouseScene, "roomId">>(query: string, house: { scenes: readonly Scene[] }, room: Named | null): Scene {
   const pool = room === null ? house.scenes : house.scenes.filter((scene) => scene.roomId === room.id);
   return resolveNamed(query, pool, "scene");
 }
 
-export function resolveLight(query: string, house: House): HouseLight {
-  return resolveNamed(query, house.lights, "light");
+export type LampTarget = Named & { kind: "light" | HouseRoom["kind"]; lights: HouseLight[] };
+
+/** One light, or the lights of a room or a zone, by id or by name. A light comes first when both have the name. */
+export function resolveLamps(query: string, house: Pick<House, "lights" | "rooms">): LampTarget {
+  const lights = house.lights.map((light): LampTarget => ({ id: light.id, name: light.name, kind: "light", lights: [light] }));
+  const rooms = house.rooms.map(({ id, name, kind, lightIds }): LampTarget => ({ id, name, kind, lights: house.lights.filter((light) => lightIds.includes(light.id)) }));
+  const byId = [...lights, ...rooms].find((target) => target.id === query);
+  if (byId !== undefined) return byId;
+  const needle = normalize(query);
+  const isNamed = ({ name }: Named) => normalize(name) === needle;
+  const isLike = ({ name }: Named) => normalize(name).includes(needle);
+  if (lights.some(isNamed)) return resolveNamed(query, lights, "light");
+  if (rooms.some(isNamed) || (rooms.some(isLike) && !lights.some(isLike))) return resolveRoom(query, { rooms: rooms.filter(isRoomTarget) });
+  return resolveNamed(query, [...lights, ...rooms], "light or room");
 }
 
-export function resolveEntertainmentArea(query: string, areas: EntertainmentArea[]): EntertainmentArea {
+type RoomTarget = LampTarget & Pick<HouseRoom, "kind">;
+
+function isRoomTarget(target: LampTarget): target is RoomTarget {
+  return target.kind !== "light";
+}
+
+export function resolveEntertainmentArea(query: string, areas: readonly EntertainmentArea[]): EntertainmentArea {
   return areas.find((area) => area.id === query) ?? resolveNamed(query, areas, "entertainment area");
 }
 
-function resolveNamed<T extends { name: string }>(query: string, items: T[], kind: string): T {
+export function resolveNamed<T extends { name: string }>(query: string, items: readonly T[], kind: string): T {
   const needle = normalize(query);
   const exact = items.filter((item) => normalize(item.name) === needle);
   if (exact.length === 1 && exact[0] !== undefined) return exact[0];

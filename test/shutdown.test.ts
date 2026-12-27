@@ -64,4 +64,14 @@ describe("lamp stops", () => {
     await Promise.all(lampStops(rig.owner).map((stop) => stop()));
     expect(rig.lamps).toEqual(before);
   });
+
+  test("end a signal", async () => {
+    const rig = createSpatialRig();
+    const before = structuredClone(rig.lamps);
+    void rig.owner.signal(rig.session, { target: "lamp-a" });
+    await rig.clock.advance(700);
+    expect(rig.lamps["lamp-a"]).not.toEqual(before["lamp-a"]);
+    await Promise.all(lampStops(rig.owner).map((stop) => stop()));
+    expect(rig.lamps).toEqual(before);
+  });
 });

@@ -35,8 +35,8 @@ export type SpatialSession = Pick<HueSession, "credentials" | "request" | "snaps
 export type SpatialPorts = {
   entertainment: Entertainment;
   floorplan: JsonFile<Floorplan>;
-  /** Stops the running room effect and waits until its lamps are back. */
-  endAnimation: () => Promise<unknown>;
+  /** Ends the room effect and the signals, and waits until their lamps are back. */
+  endOthers: () => Promise<unknown>;
   now: () => number;
   setTimer: (run: () => void, ms: number) => () => void;
   /** A whole number that decides where lightning strikes. */
@@ -107,7 +107,7 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
     if (stage.mode === "writes" && stage.points.every((point) => point.reachable === false)) throw new Error(`no lamp in ${stage.name} is answering`);
 
     await halt();
-    await ports.endAnimation();
+    await ports.endOthers();
     await ports.entertainment.stop();
     const { lights } = await session.refreshLights();
     const run: Running = {

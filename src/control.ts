@@ -6,11 +6,12 @@ import type { HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import type { MotionStop } from "./lamp-restore.ts";
 import { groupOf, playScene, writeRoom } from "./light-write.ts";
+import { publicHouse, type PublicHouse } from "./public-house.ts";
 
 /** `warnings` is what the bridge said about lamps that may not have followed. */
 export type RoomSet = { room: string; on: boolean | null; brightness: number | null; warnings: string[] };
 export type ScenePlayed = { scene: string; room: string; warnings: string[] };
-export type CommandResult = House | RoomSet | ScenePlayed | StartedEffect | MotionStop;
+export type CommandResult = PublicHouse | RoomSet | ScenePlayed | StartedEffect | MotionStop;
 
 /** Changes that name a room or a scene in words, as people type them and agents send them. */
 export async function executeCommand(lamps: LampOwner, session: HueSession, text: string): Promise<CommandResult> {
@@ -21,7 +22,7 @@ export async function executeCommand(lamps: LampOwner, session: HueSession, text
 async function executeParsed(lamps: LampOwner, session: HueSession, house: House, command: Command): Promise<CommandResult> {
   switch (command.kind) {
     case "describe_house":
-      return house;
+      return publicHouse(house, lamps);
     case "set_room":
       return setRoom(lamps, session, house, command.room, command.on, command.brightness);
     case "recall_scene":

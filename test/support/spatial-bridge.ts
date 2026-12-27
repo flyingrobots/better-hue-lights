@@ -3,6 +3,7 @@ import type { Entertainment } from "../../src/entertainment.ts";
 import type { Floorplan } from "../../src/floorplan.ts";
 import { createSession, type LiveHueSession } from "../../src/hue-session.ts";
 import { wireLamps, type LampOwner } from "../../src/lamp-owner.ts";
+import type { SignalRunner } from "../../src/signal.ts";
 import type { SpatialEngine } from "../../src/spatial-engine.ts";
 import { createClock, type ManualClock } from "./clock.ts";
 
@@ -31,10 +32,11 @@ const AREAS: Record<string, { name: string; channels: Array<[channel: number, li
 export type SpatialRig = {
   clock: ManualClock;
   session: LiveHueSession;
-  /** The three engines, and the owner that everything outside them has to use. */
+  /** The engines, and the owner that everything outside them has to use. */
   engine: SpatialEngine;
   effects: EffectEngine;
   entertainment: Entertainment;
+  signals: SignalRunner;
   owner: LampOwner;
   lamps: Record<string, Lamp>;
   /** Everything that reached the bridge or the ports, in order. */
@@ -152,7 +154,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     return list([]);
   });
 
-  const { spatial: engine, effects, entertainment, owner } = wireLamps({
+  const { spatial: engine, effects, entertainment, signals, owner } = wireLamps({
     now: clock.now,
     setTimer: clock.setTimer,
     log: (line) => void log.push(line),
@@ -170,7 +172,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     },
   });
   return {
-    clock, session, engine, effects, entertainment, owner, lamps, trouble, log, writes, packets,
+    clock, session, engine, effects, entertainment, signals, owner, lamps, trouble, log, writes, packets,
     plan: () => plan,
     drop: (reason) => drop(reason),
     failWrites: (fail) => {

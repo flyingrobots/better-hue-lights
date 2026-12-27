@@ -31,7 +31,7 @@ export type EntertainmentPorts = {
   log: (line: string) => void;
 };
 
-export type EntertainmentStatus = { areaId: string; area: string; framesSent: number; runningMs: number };
+export type EntertainmentStatus = { areaId: string; area: string; lightIds: string[]; framesSent: number; runningMs: number };
 
 /** Colors that move by themselves. */
 export type LiveFrames = {
@@ -156,7 +156,7 @@ export function createEntertainment(ports: EntertainmentPorts): Entertainment {
   }
 
   function statusOf(stream: Stream): EntertainmentStatus {
-    return { areaId: stream.area.id, area: stream.area.name, framesSent: stream.framesSent, runningMs: Math.round(ports.now() - stream.startedAt) };
+    return { areaId: stream.area.id, area: stream.area.name, lightIds: stream.area.lightIds, framesSent: stream.framesSent, runningMs: Math.round(ports.now() - stream.startedAt) };
   }
 
   return {
