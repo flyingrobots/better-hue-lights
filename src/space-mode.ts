@@ -5,6 +5,7 @@ import { isRoom, type House, type HouseLight, type HouseRoom } from "./house.ts"
 import type { HueSession } from "./hue-session.ts";
 import { jsonFile, type JsonFile } from "./json-file.ts";
 import { writeGroupedLight, writeLight, type GroupedLightPatch, type LightPatch } from "./light-write.ts";
+import { actionFor, actionForLight } from "./space-match.ts";
 
 const PRESET_IDS: readonly string[] = ["awake", "sleep", "off"];
 const SLEEP_ROOM = "bathroom";
@@ -149,7 +150,7 @@ export function planSpace(actions: readonly SpaceAction[], house: House): SpaceW
   const inGroup = new Set(grouped.flatMap((room) => room.lightIds));
   const alone = house.lights.filter((light) => !inGroup.has(light.id));
   const loose = alone.flatMap((light): SpaceWrite[] => {
-    const action = actionFor(actions, rooms.find((room) => room.lightIds.includes(light.id)));
+    const action = actionForLight(actions, house, light.id);
     return action === undefined ? [] : [{ kind: "light", lightId: light.id, patch: lampPatch(light, action) }];
   });
   return [...groupWrites(actions, grouped, alone.length === 0, house.homeGroupedLightId), ...loose];
@@ -157,7 +158,7 @@ export function planSpace(actions: readonly SpaceAction[], house: House): SpaceW
 
 function groupWrites(actions: readonly SpaceAction[], rooms: readonly HouseRoom[], reachesAll: boolean, homeId: string | null): SpaceWrite[] {
   const base = actionFor(actions, undefined);
-  const wanted = rooms.map((room) => actionFor(actions, room));
+  const wanted = rooms.map((room) => actionFor(actions, room.id));
   // The home group also reaches the lights outside every grouped room, so those must want the same thing.
   const all = reachesAll ? (wanted[0] ?? base) : base;
   if (homeId !== null && all !== undefined && wanted.every((action) => action !== undefined && sameState(action, all))) {
@@ -167,12 +168,6 @@ function groupWrites(actions: readonly SpaceAction[], rooms: readonly HouseRoom[
     const action = wanted[index];
     return action === undefined || room.groupedLightId === null ? [] : [{ kind: "grouped" as const, groupedLightId: room.groupedLightId, patch: groupPatch(action) }];
   });
-}
-
-/** What a space does to one room, or to a light in no room: the room's own action, else the home action. */
-function actionFor(actions: readonly SpaceAction[], room: HouseRoom | undefined): SpaceAction | undefined {
-  const own = actions.filter((action) => room !== undefined && action.roomId === room.id).at(-1);
-  return own ?? actions.filter((action) => action.home === true).at(-1);
 }
 
 function sameState(a: SpaceAction, b: SpaceAction): boolean {
@@ -224,7 +219,7 @@ function mean(values: readonly number[]): number {
 }
 
 export function describeActions(actions: readonly SpaceAction[], house: House): string {
-  const rooms = roomsOf(house).map((room) => ({ name: room.name, action: actionFor(actions, room) }));
+  const rooms = roomsOf(house).map((room) => ({ name: room.name, action: actionFor(actions, room.id) }));
   const lit = rooms.filter((room) => room.action?.on === true);
   const dark = rooms.filter((room) => room.action?.on === false);
   const untouched = lit.length + dark.length < rooms.length;

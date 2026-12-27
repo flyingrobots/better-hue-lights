@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { House, Space } from "@/lib/api";
-import { FIXED_SPACES, matchesHouse } from "@/lib/spaces";
+import { FIXED_SPACES } from "@/lib/spaces";
+import { matchesHouse } from "../../../src/space-match";
 
 const props = defineProps<{
   spaces: readonly Space[];

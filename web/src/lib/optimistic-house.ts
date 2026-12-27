@@ -1,6 +1,6 @@
 import type { House, HouseLight, SpaceAction } from "./api";
 import type { LightSnapshot } from "./scene-audition";
-import { actionForLight } from "./spaces";
+import { actionForLight } from "../../../src/space-match";
 
 export type LightPatch = {
   on?: boolean;

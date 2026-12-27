@@ -66,7 +66,7 @@ Most changes touch one source file, its test and one page of documentation.
 | How a screen looks | `web/src/components/` | [Web app](../../topics/web-app/README.md) and its screenshots |
 | When a control may write, and what the page shows meanwhile | `web/src/lib/house-store.ts` | `test/house-store.test.ts`, [web app](../../topics/web-app/README.md) |
 
-_Table 1. Where to start. The server and the page share `src/spatial-shaders.ts`, so a pattern looks the same in both._
+_Table 1. Where to start. The server and the page share `src/spatial-shaders.ts`, so a pattern looks the same in both, and `src/space-match.ts`, so they agree on whether the house matches a Space._
 
 A new pattern has to pass the flash limit: no more than three flashes in any second, at every speed. [How Better Hue Lights works](../../topics/architecture/README.md) explains the layers behind this table.
 

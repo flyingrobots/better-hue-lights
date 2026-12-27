@@ -12,7 +12,7 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 5173,
-    // The floorplan draws with the server's own src/spatial-shaders.ts.
+    // The page shares src/spatial-shaders.ts and src/space-match.ts with the server.
     fs: { allow: [".."] },
     proxy: {
       // The server compares the page's origin with the host it was asked for, so the host has to stay the page's own.
