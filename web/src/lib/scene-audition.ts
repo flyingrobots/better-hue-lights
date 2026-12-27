@@ -23,13 +23,6 @@ export type RoomSceneState = {
   snapshot: RoomSnapshot | null;
 };
 
-export type LightRestorePatch = {
-  on: boolean;
-  brightness?: number;
-  mirek?: number;
-  xy?: { x: number; y: number };
-};
-
 export function snapshotRoom(roomId: string, activeSceneId: string | null, dynamic: boolean, lights: readonly LightSnapshot[]): RoomSnapshot {
   return {
     roomId,
@@ -72,13 +65,4 @@ export function clearPreview(state: RoomSceneState): RoomSceneState {
     previewSceneId: null,
     snapshot: null,
   };
-}
-
-export function restorePatch(light: LightSnapshot): LightRestorePatch {
-  if (!light.on) return { on: false };
-  const patch: LightRestorePatch = { on: true };
-  if (light.brightness !== null) patch.brightness = light.brightness;
-  if (light.mirek !== null) patch.mirek = light.mirek;
-  else if (light.color && light.xy !== null) patch.xy = { x: light.xy.x, y: light.xy.y };
-  return patch;
 }

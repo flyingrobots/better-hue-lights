@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { beginPreview, clearPreview, commitPreview, restorePatch, type RoomSceneState } from "../web/src/lib/scene-audition.ts";
+import { beginPreview, clearPreview, commitPreview, type RoomSceneState } from "../web/src/lib/scene-audition.ts";
 
 const idle: RoomSceneState = {
   activeSceneId: "scene-relax",
@@ -44,27 +44,5 @@ describe("scene audition", () => {
     expect(cancelled.activeSceneId).toBe("scene-relax");
     expect(cancelled.previewSceneId).toBeNull();
     expect(cancelled.snapshot).toBeNull();
-  });
-
-  test("restores an off light without turning it back on", () => {
-    expect(restorePatch({ id: "light-a", on: false, brightness: 40, xy: { x: 0.4, y: 0.3 }, mirek: 320, color: true })).toEqual({
-      on: false,
-    });
-  });
-
-  test("restores a white-mode light by its warmth rather than its reported xy", () => {
-    expect(restorePatch({ id: "light-a", on: true, brightness: 40, xy: { x: 0.46, y: 0.41 }, mirek: 370, color: true })).toEqual({
-      on: true,
-      brightness: 40,
-      mirek: 370,
-    });
-  });
-
-  test("restores a color-mode light by its xy", () => {
-    expect(restorePatch({ id: "light-a", on: true, brightness: 40, xy: { x: 0.2, y: 0.1 }, mirek: null, color: true })).toEqual({
-      on: true,
-      brightness: 40,
-      xy: { x: 0.2, y: 0.1 },
-    });
   });
 });

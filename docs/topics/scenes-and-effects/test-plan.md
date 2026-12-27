@@ -15,7 +15,7 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | SE-01 | Several scenes are tried, then Cancel | The light before the first one returns | [cancelling puts back the light from before the first of several previews](../../../test/scene-previews.test.ts) | Covered |
 | SE-02 | Apply | The previewed scene stays | [applying keeps the scene and sends nothing more](../../../test/scene-previews.test.ts) | Covered |
 | SE-03 | The server refuses a scene | The room goes back, and no preview is shown | [a scene the server refuses is not shown as previewed, and the room goes back](../../../test/scene-previews.test.ts) | Covered |
-| SE-04 | A lamp was off before the preview | It is off again | [restores an off light without turning it back on](../../../test/scene-audition.test.ts) | Covered |
+| SE-04 | A lamp was off before the preview | It is off again | [restores an off light without turning it back on](../../../test/web-api.test.ts) | Covered |
 | SE-05 | Another app ends or starts a scene | The Active mark follows, but a preview is left alone | [a scene started elsewhere becomes the active one](../../../test/live-house.test.ts) and [an uncommitted preview is left alone](../../../test/live-house.test.ts) | Covered |
 | SE-06 | A scene is pinned | It moves to the top of its own room only | [pins it in its own room only](../../../test/scene-pins.test.ts) and [puts pinned scenes first and keeps the room's order in both groups](../../../test/scene-pins.test.ts) | Covered |
 | SE-07 | The name filter | Any part of the name, in any case | [matches part of the name in any case, ignoring spaces around it](../../../test/scene-pins.test.ts) | Covered |
