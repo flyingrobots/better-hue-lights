@@ -6,7 +6,7 @@ export function oneLampSession(sent: (brightness: number) => void): HueSession {
   const house: House = {
     homeGroupedLightId: null,
     rooms: [{ id: "room-k", kind: "room", name: "Kitchen", groupedLightId: "group-k", lightIds: ["light-a"] }],
-    lights: [{ id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], reachable: true }],
+    lights: [{ id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true }],
     scenes: [],
   };
   return {

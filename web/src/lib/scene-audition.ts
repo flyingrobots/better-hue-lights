@@ -5,6 +5,8 @@ export type LightSnapshot = {
   xy: { x: number; y: number } | null;
   mirek: number | null;
   color: boolean;
+  /** Missing in what a page stored before lamps had effects. */
+  activeEffect?: string | null;
 };
 
 export type RoomSnapshot = {
@@ -33,15 +35,13 @@ export function snapshotRoom(roomId: string, activeSceneId: string | null, dynam
     roomId,
     activeSceneId,
     dynamic,
-    lights: lights.map((light) => ({
-      id: light.id,
-      on: light.on,
-      brightness: light.brightness,
-      xy: light.xy === null ? null : { x: light.xy.x, y: light.xy.y },
-      mirek: light.mirek,
-      color: light.color,
-    })),
+    lights: lights.map(snapshotLight),
   };
+}
+
+/** The part of a light that can be put back later. */
+export function snapshotLight({ id, on, brightness, xy, mirek, color, activeEffect = null }: LightSnapshot): LightSnapshot {
+  return { id, on, brightness, xy: xy === null ? null : { x: xy.x, y: xy.y }, mirek, color, activeEffect };
 }
 
 export function beginPreview(state: RoomSceneState, sceneId: string, snapshot: RoomSnapshot): RoomSceneState {

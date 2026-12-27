@@ -16,7 +16,7 @@ On this page: [Rooms](#rooms) · [Zones](#zones) · [Lights](#lights) · [Color 
 
 Rooms shows one room at a time. The list on the left switches rooms, and each row has its own power switch, so you can turn a room off without opening it.
 
-![The Rooms page with the Scenes tab open: a room list, a header with power and brightness, and six scene cards.](../../images/rooms-scenes.webp)
+![The Rooms page with the Scenes tab open: a room list, a header with power and brightness, six scene cards, and two rows of effects.](../../images/rooms-scenes.webp)
 
 _Figure 1. The Scenes tab. The amber border and the word Active mark the scene that is on now. The dot on the gear means that a light needs attention._
 
@@ -34,7 +34,7 @@ Zones overlap rooms. While a zone is being written, the controls of every room t
 
 The Lights tab has one card per lamp. A card shows only what the bridge says that lamp can do.
 
-![The Lights tab: cards for four color lamps, each with a power switch, a brightness bar, a Color or White choice, and hue and vividness bars.](../../images/rooms-lights.webp)
+![The Lights tab: cards for four color lamps, each with a power switch, a brightness bar, a Color or White choice, hue and vividness bars, and a row of effects.](../../images/rooms-lights.webp)
 
 _Figure 2. The Lights tab. Each brightness bar has the color of its lamp, and the text next to the name says Color or gives the white in kelvin._
 
@@ -51,6 +51,8 @@ The bridge reports a capability for each lamp, and the card follows it.
 _Table 1. Lamp capabilities. Each one adds to the one above it._
 
 The brightness bar of a lamp that is off cannot be moved. Turn the lamp on first.
+
+A lamp with effects of its own also has a row of them, with the running one in amber and an **Off** chip. [Run a bulb effect](../scenes-and-effects/README.md#run-a-bulb-effect) says what ends one.
 
 ## Color and white
 

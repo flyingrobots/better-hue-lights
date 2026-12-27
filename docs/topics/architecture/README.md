@@ -75,6 +75,8 @@ The price is small: if someone else changes the same lamp in that moment, you se
 
 Two things that move the same lamp would fight, so each lamp has one mover at a time. A pattern or an effect ends when you change one of its lamps, and each ends the other. Whatever ends puts its lamps back before the next one begins, so "back" always means the light before all of them.
 
+An effect that runs [inside a bulb](../scenes-and-effects/README.md#run-a-bulb-effect) is part of that light and not a mover. It is remembered and given back like a color.
+
 One module decides this, `src/lamp-owner.ts`, and every change to a lamp goes through it. Changes to different lamps run side by side, and changes to the same lamp run in the order they were asked for. An effect or a pattern waits for the changes that were asked for before it, because it remembers the light it starts from, and the changes asked for after it wait until it has started.
 
 A [signal](../scenes-and-effects/README.md#signal-with-a-lamp) gives way to everything else. It is refused while something moves one of its lamps, and it ends when anything else wants one. The lamp gets its own light back first even then, because a change can name only the brightness, and the color of the signal would stay.

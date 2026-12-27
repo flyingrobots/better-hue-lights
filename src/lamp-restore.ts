@@ -1,3 +1,4 @@
+import { effectToRestore } from "./bulb-effects.ts";
 import { clipWarnings } from "./clip-result.ts";
 import type { HouseLight } from "./house.ts";
 import type { HueSession } from "./hue-session.ts";
@@ -26,10 +27,14 @@ export async function restoreLamps(session: Pick<HueSession, "request">, lamps: 
 function restoreBody(lamp: HouseLight, fadeMs: number): string {
   // The bridge reports xy in white mode too, so a mirek decides the mode.
   const white = lamp.mirek !== null && lamp.mirekMin !== null;
+  const color = white ? { color_temperature: { mirek: lamp.mirek } } : lamp.color && lamp.xy !== null ? { color: { xy: lamp.xy } } : null;
+  const effect = effectToRestore(lamp, lamp, color !== null);
   return JSON.stringify({
     on: { on: lamp.on },
     ...(lamp.brightness === null ? {} : { dimming: { brightness: lamp.brightness } }),
-    ...(white ? { color_temperature: { mirek: lamp.mirek } } : lamp.color && lamp.xy !== null ? { color: { xy: lamp.xy } } : {}),
+    // A bulb effect brings its own color.
+    ...(lamp.activeEffect === null ? color : {}),
+    ...(effect === undefined ? {} : { effects: { effect } }),
     dynamics: { duration: fadeMs },
   });
 }

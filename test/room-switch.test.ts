@@ -33,6 +33,16 @@ describe("a room's switch", () => {
     expect(rig.memory()).toEqual({});
   });
 
+  test("gives a lamp back the bulb effect it ran", async () => {
+    const rig = createPageRig();
+    const started = rig.server();
+    rig.control.store.accept({ ...started, revision: 2, lights: started.lights.map((light) => (light.id === "sink" ? { ...light, effects: ["candle"], activeEffect: "candle" } : light)) });
+    await press(rig);
+    expect(rig.memory().kitchen?.map(({ activeEffect }) => activeEffect)).toEqual(["candle", null]);
+    await press(rig);
+    expect(rig.server().lights.slice(0, 2).map(({ activeEffect }) => activeEffect)).toEqual(["candle", null]);
+  });
+
   test("remembers the light from before a running effect, not one of its steps", async () => {
     const rig = createPageRig();
     void rig.control.moving.startEffect(kitchen(rig), "breathe");

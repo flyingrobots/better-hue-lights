@@ -5,7 +5,7 @@ import { applyHouseEvents, diffHouse, groupsDisagree } from "../src/house-events
 const devices = new Map([["light-a", "device-1"], ["light-b", "device-2"]]);
 
 function lamp(id: string, over: Partial<HouseLight> = {}): HouseLight {
-  return { id, name: id, roomName: "Kitchen", on: true, brightness: 70, color: true, xy: { x: 0.4, y: 0.4 }, mirek: 370, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], reachable: true, ...over };
+  return { id, name: id, roomName: "Kitchen", on: true, brightness: 70, color: true, xy: { x: 0.4, y: 0.4 }, mirek: 370, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true, ...over };
 }
 
 const house: House = {
@@ -25,6 +25,14 @@ describe("applying bridge events", () => {
   test("a color event clears the warmth", () => {
     const next = applyHouseEvents(house, [{ kind: "light", id: "light-a", xy: { x: 0.2, y: 0.1 }, mirek: null }], devices);
     expect(next.lights[0]).toMatchObject({ xy: { x: 0.2, y: 0.1 }, mirek: null });
+  });
+
+  test("a bulb effect that starts or ends reaches the open pages as a patch", () => {
+    const candle = applyHouseEvents(house, [{ kind: "light", id: "light-a", activeEffect: "candle" }], devices);
+    expect(candle.lights[0]?.activeEffect).toBe("candle");
+    expect(diffHouse(house, candle)).toEqual({ kind: "patch", lights: [candle.lights[0]!], scenes: [] });
+    const over = applyHouseEvents(candle, [{ kind: "light", id: "light-a", activeEffect: null }], devices);
+    expect(over.lights[0]?.activeEffect).toBeNull();
   });
 
   test("marks a scene inactive", () => {

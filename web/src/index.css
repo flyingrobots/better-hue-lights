@@ -1123,6 +1123,17 @@
     }
   }
 
+  /* Up to ten bulb effects have to fit on a lamp card. */
+  .bulb-effects {
+    gap: 0.35rem;
+
+    .ghost {
+      min-height: 2rem;
+      padding: 0.2rem 0.65rem;
+      font-size: 0.82rem;
+    }
+  }
+
   /* It stays in reach while a long page scrolls. */
   .effect-pill {
     position: sticky;

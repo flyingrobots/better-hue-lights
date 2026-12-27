@@ -30,6 +30,7 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | WA-16 | Keys, focus, layout and themes | As the page describes | No test. Check by hand in a browser | Not covered |
 | WA-17 | Lamps with drops in Lamp health | Flaky ones first, then those switched off, most drops first | [lists the lamps with a drop, and one that has been gone all week](../../../test/lamp-health-list.test.ts) and [puts flaky lamps first, then switched-off ones, and the most drops first in each](../../../test/lamp-health-list.test.ts) | Covered |
 | WA-18 | A lamp with some pattern of drops | The tag from Table 3 of the page | [that %s](../../../test/health-diary.test.ts) and [counts the drops and adds up the time without the lamp](../../../test/health-diary.test.ts) | Covered |
+| WA-19 | A tap on an effect chip | It shows at once, at the lamp's own brightness, and goes back if the server refuses | [starts the effect at the lamp's own level, turns the lamp on, and shows at once](../../../test/bulb-effects.test.ts), [waits for a running server effect to end, and keeps the level from before it](../../../test/bulb-effects.test.ts) and [for a room asks once, and goes back when the server refuses](../../../test/bulb-effects.test.ts) | Covered |
 
 _Table 1. The page's rules. The logic behind each control is tested, and the drawing of it is not._
 

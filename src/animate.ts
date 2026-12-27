@@ -1,3 +1,4 @@
+import { NO_EFFECT } from "./bulb-effects.ts";
 import type { AnimationName } from "./command.ts";
 import type { HouseLight } from "./house.ts";
 
@@ -59,7 +60,8 @@ function frame(name: AnimationName, light: HouseLight, index: number, count: num
   }
 }
 
-export function lightWriteBody(write: LightWrite): string {
+/** `endsEffect` also ends what the bulb runs by itself, because a brightness alone leaves that going. */
+export function lightWriteBody(write: LightWrite, endsEffect: boolean): string {
   const body: Record<string, unknown> = {
     on: { on: write.on },
     dimming: { brightness: write.brightness },
@@ -67,5 +69,6 @@ export function lightWriteBody(write: LightWrite): string {
   };
   if (write.mirek !== undefined) body.color_temperature = { mirek: write.mirek };
   if (write.xy !== undefined) body.color = { xy: write.xy };
+  if (endsEffect) body.effects = { effect: NO_EFFECT };
   return JSON.stringify(body);
 }

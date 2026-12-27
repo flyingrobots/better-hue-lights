@@ -4,7 +4,7 @@ import type { House, HouseLight, HouseRoom } from "../src/house.ts";
 import { createClock } from "./support/clock.ts";
 
 const kitchen: HouseRoom = { id: "room-k", kind: "room", name: "Kitchen", groupedLightId: "group-k", lightIds: ["light-a"] };
-const counter: HouseLight = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], reachable: true };
+const counter: HouseLight = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true };
 const house: House = { homeGroupedLightId: null, rooms: [kitchen], lights: [counter], scenes: [] };
 
 type Body = { on: { on: boolean }; dimming: { brightness: number }; dynamics: { duration: number } };
@@ -37,6 +37,33 @@ describe("a room effect", () => {
     expect(sent.map(({ at }) => at)).toEqual(Array.from({ length: 25 }, (_, step) => step * 900));
     expect(engine.status()).toBeNull();
     expect(log).toEqual([]);
+  });
+
+  // Breathe writes only a brightness, and that does not end a bulb's own effect.
+  test("ends a bulb's own effect with its first step, and gives it back without a color", async () => {
+    const { clock, sent, engine, session } = rig();
+    const candle = { ...counter, color: true, xy: { x: 0.57, y: 0.39 }, effects: ["candle"], activeEffect: "candle" };
+    const plain = { ...counter, id: "light-b", effects: ["candle"] };
+    await engine.start(session, { ...house, rooms: [{ ...kitchen, lightIds: ["light-a", "light-b"] }], lights: [candle, plain] }, "Kitchen", "breathe");
+    await clock.advance(1_000);
+    await engine.stop();
+    const effectsOf = (id: string) => sent.filter((write) => write.id === id).map(({ body }) => (body as { effects?: { effect: string } }).effects?.effect);
+    expect(effectsOf("light-a")).toEqual(["no_effect", undefined, "candle"]);
+    // It ran none, and somebody may have started one since. No color in this write would end that.
+    expect(effectsOf("light-b")).toEqual([undefined, undefined, "no_effect"]);
+    expect(sent.some(({ body }) => "color" in body)).toBe(false);
+  });
+
+  test("ends a bulb's own effect also when it takes over from another room effect", async () => {
+    const { clock, sent, engine, session } = rig();
+    const candle = { ...counter, effects: ["candle"], activeEffect: "candle" };
+    await engine.start(session, { ...house, lights: [candle] }, "Kitchen", "breathe");
+    await clock.advance(100);
+    // The first effect ended the candle, so the house no longer shows it. Putting the lamp back starts it again.
+    await engine.start(session, { ...house, lights: [{ ...candle, activeEffect: null }] }, "Kitchen", "tide");
+    await clock.advance(100);
+    await engine.stop();
+    expect(sent.map(({ body }) => (body as { effects?: { effect: string } }).effects?.effect)).toEqual(["no_effect", "candle", "no_effect", "candle"]);
   });
 
   test("ends in the pause between two steps, and sends no further step", async () => {

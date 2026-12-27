@@ -197,7 +197,7 @@ export function createSignalRunner(ports: SignalPorts): SignalRunner {
         ...house,
         lights: house.lights.map((light) => {
           const was = known.get(light.id);
-          return was === undefined ? light : { ...light, on: was.on, brightness: was.brightness, xy: was.xy, mirek: was.mirek };
+          return was === undefined ? light : { ...light, on: was.on, brightness: was.brightness, xy: was.xy, mirek: was.mirek, activeEffect: was.activeEffect };
         }),
       };
     },

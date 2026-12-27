@@ -56,6 +56,20 @@ describe("bridge event payloads", () => {
     expect(parseBridgeEvents(message("update", data))).toEqual([{ kind: "light", id: "light-a", xy: { x: 0.2, y: 0.1 }, mirek: null }]);
   });
 
+  // Recorded shape: the bridge reports an effect on its own, and names it twice.
+  test.each([
+    ["starts", "candle", "candle"],
+    ["ends", "no_effect", null],
+  ])("a bulb effect that %s is a change of the light", (_name, status, activeEffect) => {
+    const data = { id: "light-a", type: "light", effects: { status }, effects_v2: { status: { effect: status } } };
+    expect(parseBridgeEvents(message("update", data))).toEqual([{ kind: "light", id: "light-a", activeEffect }]);
+  });
+
+  test("news about an effect without its status is no change", () => {
+    const data = { id: "light-a", type: "light", effects: {}, effects_v2: { status: { effect: "candle", parameters: { speed: 0.5 } } } };
+    expect(parseBridgeEvents(message("update", data))).toEqual([]);
+  });
+
   test("a grouped light update keeps power and brightness", () => {
     const data = { id: "group-a", type: "grouped_light", on: { on: true }, dimming: { brightness: 50 } };
     expect(parseBridgeEvents(message("update", data))).toEqual([{ kind: "grouped_light", id: "group-a", on: true, brightness: 50 }]);

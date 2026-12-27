@@ -1,11 +1,11 @@
 import type { ActiveAnimation, House, HouseLight, HousePatch, HouseScene, SpatialSettings, SpatialStatus, WriteResult } from "../../web/src/lib/api.ts";
 import { createHouseControl, type HouseApi, type HouseControl } from "../../web/src/lib/house-control.ts";
-import { patchLight, patchRoomColor, patchRoomRestore, type LightPatch } from "../../web/src/lib/optimistic-house.ts";
+import { patchLight, patchRoomColor, patchRoomEffect, patchRoomRestore, type LightPatch } from "../../web/src/lib/optimistic-house.ts";
 import type { RoomRestoreMap } from "../../web/src/lib/room-power.ts";
 import { createClock, type ManualClock } from "./clock.ts";
 
 function lamp(id: string): HouseLight {
-  return { id, name: id, roomName: null, on: true, brightness: 70, color: true, xy: { x: 0.4, y: 0.4 }, mirek: null, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], reachable: true };
+  return { id, name: id, roomName: null, on: true, brightness: 70, color: true, xy: { x: 0.4, y: 0.4 }, mirek: null, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true };
 }
 
 function scene(id: string, roomId: string): HouseScene {
@@ -138,6 +138,11 @@ export function createPageRig(): PageRig {
       send(`room ${id}`, () => {
         endEffect(lampsOf(id));
         change(patchRoomColor(server, id, patch));
+      }, written),
+    setRoomEffect: (id, effect) =>
+      send(`room ${id} effect ${effect}`, () => {
+        endEffect(lampsOf(id));
+        change(patchRoomEffect(server, id, effect));
       }, written),
     restoreRoom: (id, lights, durationMs) => send(`restore ${id}${lasting(durationMs)}`, () => change(patchRoomRestore(server, lights)), written),
     recallScene: (id, dynamic = false, durationMs) =>

@@ -1,5 +1,6 @@
 import type { House, HouseLight, SpaceAction } from "./api";
 import type { LightSnapshot } from "./scene-audition";
+import { effectPatch, readActiveEffect, takesEffect } from "../../../src/bulb-effects";
 import { actionForLight } from "../../../src/space-match";
 
 export type LightPatch = {
@@ -7,6 +8,8 @@ export type LightPatch = {
   brightness?: number;
   mirek?: number;
   xy?: { x: number; y: number };
+  /** One of the light's own effects, or `no_effect`. */
+  effect?: string;
 };
 
 export function patchLight(house: House, lightId: string, patch: LightPatch): House {
@@ -46,6 +49,15 @@ export function patchRoomColor(house: House, roomId: string, patch: LightPatch):
   };
 }
 
+/** Reaches the lamps the server picks, by the same rule. */
+export function patchRoomEffect(house: House, roomId: string, effect: string): House {
+  const ids = roomLightIds(house, roomId);
+  return {
+    ...house,
+    lights: house.lights.map((light) => (ids.has(light.id) && takesEffect(light, effect) ? applyLightPatch(light, effectPatch(light, effect)) : light)),
+  };
+}
+
 export function patchRoomRestore(house: House, lights: readonly LightSnapshot[]): House {
   const saved = new Map(lights.map((light) => [light.id, light]));
   return {
@@ -59,6 +71,7 @@ export function patchRoomRestore(house: House, lights: readonly LightSnapshot[])
         brightness: snapshot.brightness,
         mirek: snapshot.mirek,
         xy: snapshot.xy === null ? null : { x: snapshot.xy.x, y: snapshot.xy.y },
+        activeEffect: snapshot.activeEffect ?? null,
       };
     }),
   };
@@ -98,6 +111,8 @@ function applyLightPatch(light: HouseLight, patch: LightPatch): HouseLight {
     next.xy = { x: patch.xy.x, y: patch.xy.y };
     next.mirek = null;
   }
+  if (patch.effect !== undefined) next.activeEffect = readActiveEffect(patch.effect);
+  else if (patch.mirek !== undefined || patch.xy !== undefined) next.activeEffect = null;
   return next;
 }
 

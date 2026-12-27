@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { HouseRoom, HouseScene } from "@/lib/api";
+import BulbEffectChips from "@/components/BulbEffectChips.vue";
 import BrightnessMeter from "@/components/BrightnessMeter.vue";
 import ColorPicker from "@/components/ColorPicker.vue";
 import LightCards from "@/components/LightCards.vue";
 import RoomSwitcher from "@/components/RoomSwitcher.vue";
 import SceneCards from "@/components/SceneCards.vue";
+import { roomBulbEffects } from "@/lib/bulb-effects";
 import type { HouseControl } from "@/lib/house-control";
 import { anyOn, averageBrightness, canDim, roomSwatch } from "@/lib/house-view";
 import { roomColor } from "@/lib/room-color";
@@ -23,10 +25,11 @@ const FADES = [
   { label: "30m", ms: 1_800_000 },
 ] as const;
 
-const { store, moving, previews, colors, toggleRoom } = props.control;
+const { store, moving, previews, colors, toggleRoom, setRoomEffect } = props.control;
 const { runningEffect } = store;
 const { room, lights, scenes, tab, colorOpen, drafts, pickerStyle, previewed, revertPreview, fadeMs, applyPreview } = props.view;
 
+const bulbEffects = computed(() => roomBulbEffects(lights.value));
 const shownColor = computed(() => roomColor(lights.value));
 
 async function dim(target: HouseRoom, level: number): Promise<void> {
@@ -129,6 +132,8 @@ function previewSwatch(scene: HouseScene): string {
           Stop
         </button>
       </div>
+
+      <BulbEffectChips v-if="tab === 'scenes' && bulbEffects" :name="room.name" label="Bulb effects" :row="bulbEffects" :disabled="store.roomBusy(room)" @choose="setRoomEffect(room, $event)" />
 
       <LightCards v-if="tab === 'lights'" :control="control" :view="view" :room="room" />
 

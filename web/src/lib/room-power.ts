@@ -1,18 +1,11 @@
-import type { LightSnapshot } from "./scene-audition";
+import { snapshotLight, type LightSnapshot } from "./scene-audition";
 
 export type RoomRestoreMap = Record<string, LightSnapshot[]>;
 
 export function rememberRoomOff(map: RoomRestoreMap, roomId: string, lights: readonly LightSnapshot[]): RoomRestoreMap {
   return {
     ...map,
-    [roomId]: lights.map((light) => ({
-      id: light.id,
-      on: light.on,
-      brightness: light.brightness,
-      xy: light.xy === null ? null : { x: light.xy.x, y: light.xy.y },
-      mirek: light.mirek,
-      color: light.color,
-    })),
+    [roomId]: lights.map(snapshotLight),
   };
 }
 
@@ -54,6 +47,7 @@ function isLightSnapshot(value: unknown): value is LightSnapshot {
   if (typeof value.id !== "string" || typeof value.on !== "boolean" || typeof value.color !== "boolean") return false;
   if (!(value.brightness === null || typeof value.brightness === "number")) return false;
   if (!(value.mirek === null || typeof value.mirek === "number")) return false;
+  if (!(value.activeEffect === undefined || value.activeEffect === null || typeof value.activeEffect === "string")) return false;
   if (value.xy === null) return true;
   return isRecord(value.xy) && typeof value.xy.x === "number" && typeof value.xy.y === "number";
 }

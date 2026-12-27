@@ -1,6 +1,7 @@
 import type { HealthReport, LampHealth } from "../../../src/lamp-health";
 import type { Pattern, PatternRecipe } from "../../../src/spatial-recipes";
 import type { Point, ShaderClock } from "../../../src/spatial-shaders";
+import type { LightSnapshot } from "./scene-audition";
 
 export type { LampHealth };
 
@@ -27,6 +28,8 @@ export type HouseLight = {
   gamutType: string | null;
   /** The bridge's own effects for this light, such as candle. */
   effects: string[];
+  /** The one of them that runs now. A lamp that is off can keep one for when it comes on. */
+  activeEffect: string | null;
   reachable: boolean | null;
 };
 
@@ -124,15 +127,6 @@ export type Space = { id: string; title: string; detail: string; actions: SpaceA
 
 /** The spaces, and the one that can be taken back. */
 export type SpaceListing = { spaces: Space[]; canUndoSpace: { title: string } | null };
-
-export type LightSnapshot = {
-  id: string;
-  on: boolean;
-  brightness: number | null;
-  xy: { x: number; y: number } | null;
-  mirek: number | null;
-  color: boolean;
-};
 
 export type WriteResult = {
   ok: true;
@@ -241,6 +235,17 @@ export async function putRoom(id: string, patch: Record<string, unknown>): Promi
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(patch),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as WriteResult;
+}
+
+/** Starts an effect on every lamp of the room that has it, or ends them all with `no_effect`. */
+export async function setRoomEffect(id: string, effect: string): Promise<WriteResult> {
+  const response = await fetch(`/api/rooms/${id}/effect`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ effect }),
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as WriteResult;

@@ -9,9 +9,9 @@ const house: House = {
     { id: "room-living", kind: "room", name: "Living room", groupedLightId: "group-living", lightIds: ["light-c"] },
   ],
   lights: [
-    { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 80, color: false, xy: null, mirek: 280, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "white_ambiance", gamut: null, gamutType: null, effects: [], reachable: true },
-    { id: "light-b", name: "Table", roomName: "Kitchen", on: true, brightness: 60, color: true, xy: { x: 0.4, y: 0.3 }, mirek: null, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], reachable: true },
-    { id: "light-c", name: "Floor", roomName: "Living room", on: false, brightness: 10, color: true, xy: { x: 0.3, y: 0.3 }, mirek: null, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], reachable: true },
+    { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 80, color: false, xy: null, mirek: 280, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "white_ambiance", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true },
+    { id: "light-b", name: "Table", roomName: "Kitchen", on: true, brightness: 60, color: true, xy: { x: 0.4, y: 0.3 }, mirek: null, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true },
+    { id: "light-c", name: "Floor", roomName: "Living room", on: false, brightness: 10, color: true, xy: { x: 0.3, y: 0.3 }, mirek: null, mirekMin: 153, mirekMax: 500, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true },
   ],
   scenes: [
     { id: "scene-relax", name: "Relax", roomId: "room-living", roomName: "Living room", colors: [], allocation: [], brightness: 40, mirek: null, active: false, hasPalette: false, dynamic: false },

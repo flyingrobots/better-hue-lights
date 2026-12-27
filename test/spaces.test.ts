@@ -4,7 +4,7 @@ import { matchesHouse } from "../src/space-match.ts";
 import { spaceActions, spaceRows } from "../web/src/lib/spaces.ts";
 
 function lamp(id: string, over: Partial<HouseLight> = {}): HouseLight {
-  return { id, name: id, roomName: null, on: true, brightness: 50, color: true, xy: { x: 0.46, y: 0.41 }, mirek: 370, mirekMin: 153, mirekMax: 454, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], reachable: true, ...over };
+  return { id, name: id, roomName: null, on: true, brightness: 50, color: true, xy: { x: 0.46, y: 0.41 }, mirek: 370, mirekMin: 153, mirekMax: 454, dimmable: true, capabilities: "color", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true, ...over };
 }
 
 function houseOf(bath: Partial<HouseLight>, kitchen: Partial<HouseLight>): House {

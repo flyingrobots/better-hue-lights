@@ -19,6 +19,7 @@ function lamp(over: Partial<HouseLight>): HouseLight {
     gamut: null,
     gamutType: null,
     effects: [],
+    activeEffect: null,
     reachable: true,
     ...over,
   };

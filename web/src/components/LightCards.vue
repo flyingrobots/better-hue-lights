@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { HouseLight, HouseRoom } from "@/lib/api";
+import BulbEffectChips from "@/components/BulbEffectChips.vue";
 import ColorPicker from "@/components/ColorPicker.vue";
 import BrightnessMeter from "@/components/BrightnessMeter.vue";
+import { lampBulbEffects } from "@/lib/bulb-effects";
 import type { HouseControl } from "@/lib/house-control";
 import { lampModeLabel, lampSliderColor, lampSwatch } from "@/lib/lamp-color";
 import type { RoomsView } from "@/lib/rooms-view";
 
 const props = defineProps<{ control: HouseControl; view: RoomsView; room: HouseRoom }>();
 
-const { store, colors, toggleLight } = props.control;
+const { store, colors, toggleLight, setLightEffect } = props.control;
 const { lights, drafts, pickerStyle } = props.view;
 
 async function dim(light: HouseLight, level: number): Promise<void> {
@@ -67,6 +69,7 @@ async function dim(light: HouseLight, level: number): Promise<void> {
         @commit="colors.commit"
         @cancel="colors.cancel"
       />
+      <BulbEffectChips v-if="light.effects.length > 0" :name="light.name" label="Effects" :row="lampBulbEffects(light)" :disabled="store.lightBusy(light)" @choose="setLightEffect(light, $event)" />
     </article>
   </div>
 </template>

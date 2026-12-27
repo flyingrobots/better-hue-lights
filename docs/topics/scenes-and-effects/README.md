@@ -1,6 +1,6 @@
 ---
 title: Scenes and effects
-summary: Try, apply, fade, pin and animate Hue scenes, run the five room effects, and signal with a lamp.
+summary: Try, apply, fade, pin and animate Hue scenes, run room effects and the effects of the bulbs, and signal with a lamp.
 type: reference
 created: 2026-12-26T10:45:00-08:00
 visibility: public
@@ -8,7 +8,7 @@ visibility: public
 
 # Scenes and effects
 
-A scene is a fixed look that you made in the Hue app. An effect moves the lamps for about 22 seconds and then puts them back. Both are on the Scenes tab of a room or a zone. A [signal](#signal-with-a-lamp) is a short blink that a script or an agent asks for.
+A scene is a fixed look that you made in the Hue app. An effect moves the lamps for about 22 seconds and then puts them back. Both are on the Scenes tab of a room or a zone. A [bulb effect](#run-a-bulb-effect), such as candle, runs inside the bulb until you end it. A [signal](#signal-with-a-lamp) is a short blink that a script or an agent asks for.
 
 ## Try a scene
 
@@ -67,6 +67,19 @@ An effect turns every lamp in the room on. One runs at a time, for 24 steps of a
 An effect also ends when you change one of its lamps, its room or a zone that shares a lamp, or when you play a scene there, apply a Space or start a light pattern. The lamps go back first, and then your change follows and stays. A change in another room leaves the effect running.
 
 The page shows and stops every effect that runs in this server. That includes one from an [AI agent](../mcp/README.md) or the [command line](../cli/README.md), if they found the server. If they did not, the effect runs in their own process, and the page does not know about it.
+
+## Run a bulb effect
+
+Many Hue bulbs have effects of their own, such as Candle, Fire, Prism, Sparkle, Opal and Glisten. Here a bulb effect is one of those. It runs inside the bulb, so it goes on when this server stops, and it costs the bridge one write for each lamp.
+
+The **Bulb effects** row on the Scenes tab starts one on every lamp of the room that has it. The **Effects** row on a card in the Lights tab does the same for one lamp. Both offer only what the lamps report, and the row is missing where no lamp has any. The amber chip is the one that runs. In a room, that means that every lamp that has the effect and answers is running it.
+
+- A lamp that is off comes on, and each lamp keeps its brightness.
+- Brightness and the power switch leave the effect running. A lamp that you switch off goes on with it when it comes back on.
+- A new color or white ends it.
+- **Off** ends it too. The lamp stays on, in the last color of the effect.
+
+A room effect, a light pattern or a signal takes the lamp over for a while and then gives the bulb effect back. So do Cancel after a preview, the room's switch and the undo of a Space. A Space that you save does not keep a bulb effect, only the light.
 
 ## Signal with a lamp
 

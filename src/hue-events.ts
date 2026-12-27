@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { readActiveEffect } from "./bulb-effects.ts";
 
 /** A change the bridge reported, reduced to what the house cares about. */
 export type BridgeEvent =
-  | { kind: "light"; id: string; on?: boolean; brightness?: number; xy?: { x: number; y: number }; mirek?: number | null }
+  | { kind: "light"; id: string; on?: boolean; brightness?: number; xy?: { x: number; y: number }; mirek?: number | null; activeEffect?: string | null }
   | { kind: "grouped_light"; id: string; on?: boolean; brightness?: number }
   | { kind: "scene"; id: string; active: boolean; dynamic: boolean }
   | { kind: "zigbee"; deviceId: string; reachable: boolean }
@@ -51,6 +52,7 @@ const lightUpdate = z.object({
   dimming,
   color: z.object({ xy: z.object({ x: z.number(), y: z.number() }) }).optional(),
   color_temperature: z.object({ mirek: z.number().nullable().optional(), mirek_valid: z.boolean().optional() }).optional(),
+  effects: z.object({ status: z.string().optional() }).optional(),
 });
 const groupUpdate = z.object({ id: z.string(), on, dimming });
 const sceneUpdate = z.object({ id: z.string(), status: z.object({ active: z.string().optional() }).optional() });
@@ -124,6 +126,7 @@ function readLight(item: unknown): BridgeEvent[] {
   const white = light.color_temperature;
   if (white?.mirek_valid === false) event.mirek = null;
   else if (white?.mirek !== undefined) event.mirek = white.mirek;
+  if (light.effects?.status !== undefined) event.activeEffect = readActiveEffect(light.effects.status);
   return Object.keys(event).length > 2 ? [event] : [];
 }
 

@@ -4,7 +4,7 @@ import { createEchoHold, followBridgeScenes, isOlder, mergeHousePatch } from "..
 import type { RoomSceneState } from "../web/src/lib/scene-audition.ts";
 import { createClock } from "./support/clock.ts";
 
-const lamp: HouseLight = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], reachable: true };
+const lamp: HouseLight = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], activeEffect: null, reachable: true };
 
 function houseWith(active: string | null): House {
   return {

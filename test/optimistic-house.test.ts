@@ -4,6 +4,7 @@ import {
   patchLight,
   patchRoomBrightness,
   patchRoomColor,
+  patchRoomEffect,
   patchRoomPower,
   patchRoomRestore,
   patchSpace,
@@ -31,6 +32,7 @@ const house: House = {
       gamut: null,
       gamutType: null,
       effects: [],
+      activeEffect: null,
       reachable: true,
     },
     {
@@ -49,6 +51,7 @@ const house: House = {
       gamut: null,
       gamutType: null,
       effects: [],
+      activeEffect: null,
       reachable: true,
     },
   ],
@@ -122,6 +125,41 @@ describe("optimistic house", () => {
     const next = patchRoomColor(house, "room-bath", { xy: { x: 0.2, y: 0.1 } });
     expect(next.lights.find((light) => light.id === "bath-a")).toMatchObject({ on: false, mirek: null, xy: { x: 0.2, y: 0.1 } });
     expect(next.lights.find((light) => light.id === "kitchen-a")).toEqual(house.lights[1]);
+  });
+
+  describe("a bulb effect", () => {
+    const glowing = (over: object = {}): House => ({ ...house, lights: house.lights.map((light) => ({ ...light, effects: ["candle"], activeEffect: "candle", ...over })) });
+    const activeIn = (next: House) => next.lights.map(({ activeEffect }) => activeEffect);
+
+    test("shows on the light at once, and ends with no_effect", () => {
+      const started = patchLight(glowing({ activeEffect: null }), "bath-a", { effect: "candle", on: true, brightness: 40 });
+      expect(started.lights[0]).toMatchObject({ on: true, brightness: 40, activeEffect: "candle" });
+      expect(activeIn(started)).toEqual(["candle", null]);
+      expect(activeIn(patchLight(started, "bath-a", { effect: "no_effect" }))).toEqual([null, null]);
+    });
+
+    test.each([
+      ["a color", { xy: { x: 0.2, y: 0.1 } }, null],
+      ["a warmth", { mirek: 300 }, null],
+      ["a brightness", { brightness: 20 }, "candle"],
+      ["the switch", { on: false }, "candle"],
+    ])("after %s is what the bridge makes of it", (_name, patch, left) => {
+      expect(activeIn(patchLight(glowing(), "bath-a", patch))).toEqual([left, "candle"]);
+    });
+
+    test("for a room reaches its lamps that have it, turns them on and keeps their level", () => {
+      const next = patchRoomEffect(glowing({ activeEffect: null }), "room-bath", "candle");
+      expect(next.lights[0]).toMatchObject({ on: true, brightness: 40, activeEffect: "candle" });
+      expect(next.lights[1]?.activeEffect).toBeNull();
+      expect(patchRoomEffect(house, "room-bath", "candle")).toEqual(house);
+      expect(activeIn(patchRoomEffect(glowing(), "room-kitchen", "no_effect"))).toEqual(["candle", null]);
+    });
+
+    test("comes back with a restored room, and is over when the room had none", () => {
+      const saved = { id: "bath-a", on: true, brightness: 40, xy: null, mirek: null, color: true };
+      expect(activeIn(patchRoomRestore(glowing({ activeEffect: null }), [{ ...saved, activeEffect: "candle" }]))).toEqual(["candle", null]);
+      expect(activeIn(patchRoomRestore(glowing(), [saved]))).toEqual([null, "candle"]);
+    });
   });
 
   test("a room color skips a lamp that only does white", () => {

@@ -17,7 +17,7 @@ export type MovingLight = {
   /** True once the lamps are back to how they were before the pattern. */
   stopPattern: () => Promise<boolean>;
   /** Ends a pattern or an effect on these lamps first, so that what is remembered about them is not one of its colors. */
-  settle: (room: HouseRoom) => Promise<boolean>;
+  settle: (lamps: Pick<HouseRoom, "lightIds">) => Promise<boolean>;
 };
 
 /** Starts and stops what the server runs by itself: room effects and light patterns. */
@@ -74,11 +74,11 @@ export function createMovingLight(store: HouseStore, api: MovingLightApi, notice
     return stopped;
   }
 
-  async function settle(room: HouseRoom): Promise<boolean> {
+  async function settle({ lightIds }: Pick<HouseRoom, "lightIds">): Promise<boolean> {
     const effect = store.runningEffect.value;
-    if (effect !== null && writeReaches(`room:${effect.roomId}`, room.lightIds, store.rooms.value)) return stopEffect();
+    if (effect !== null && writeReaches(`room:${effect.roomId}`, lightIds, store.rooms.value)) return stopEffect();
     const pattern = store.runningPattern.value;
-    if (pattern === null || !pattern.lightIds.some((id) => room.lightIds.includes(id))) return true;
+    if (pattern === null || !pattern.lightIds.some((id) => lightIds.includes(id))) return true;
     return stopPattern();
   }
 

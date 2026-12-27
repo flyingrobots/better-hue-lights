@@ -10,7 +10,7 @@ import type { HealthReport } from "./lamp-health.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature } from "./scene-thumbs.ts";
-import { lightPatchSchema, playScene, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
+import { lampsForEffect, lightPatchSchema, playScene, requireEffect, restoreRoomLights, roomEffectSchema, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom, writeRoomEffect } from "./light-write.ts";
 import { createPatternLibrary, filePatternStore, requireSafe, withId, type PatternLibrary } from "./pattern-library.ts";
 import { publicHouse, type PublicHouse } from "./public-house.ts";
 import { recipeDraftSchema } from "./recipe-schema.ts";
@@ -110,7 +110,9 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const patch = lightPatchSchema.parse(await readJson(request));
     const session = deps.session();
     const house = await session.snapshot();
-    if (!house.lights.some((light) => light.id === lightId)) throw new Error("no light matches that id");
+    const light = house.lights.find((candidate) => candidate.id === lightId);
+    if (light === undefined) throw new Error("no light matches that id");
+    if (patch.effect !== undefined) requireEffect(light, patch.effect);
     const warnings = await lamps.write([lightId], () => writeLight(session, lightId, patch));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
@@ -122,6 +124,18 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const house = await session.snapshot();
     const warnings = await lamps.write(lightIdsIn(house, roomId), () => restoreRoomLights(session, house, roomId, body.lights, body.durationMs));
+    return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
+  }
+
+  const effectMatch = url.pathname.match(/^\/api\/rooms\/([^/]+)\/effect$/);
+  if (request.method === "POST" && effectMatch?.[1] !== undefined) {
+    const roomId = decodeId(effectMatch[1]);
+    const { effect } = roomEffectSchema.parse(await readJson(request));
+    const session = deps.session();
+    // Refused before the write, so that a room that cannot do it keeps what is running in it.
+    const lightIds = lampsForEffect(await session.snapshot(), roomId, effect).map(({ id }) => id);
+    // The levels are read inside the write, when an effect or a signal has already given the lamps back.
+    const warnings = await lamps.write(lightIds, async () => writeRoomEffect(session, await session.refreshLights(), roomId, effect));
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 

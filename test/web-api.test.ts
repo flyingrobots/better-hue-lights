@@ -32,6 +32,7 @@ const house: House = {
       gamut: null,
       gamutType: null,
       effects: [],
+      activeEffect: null,
       reachable: true,
     },
   ],
@@ -777,6 +778,7 @@ describe("a room effect and other requests", () => {
     ["a space", "POST", "/api/spaces/off", {}],
     ["a typed command for its room", "POST", "/api/command", { text: "turn the living room off" }],
     ["a typed scene in its room", "POST", "/api/command", { text: "play relax in the living room" }],
+    ["a bulb effect in its room", "POST", "/api/rooms/room-living/effect", { effect: "candle" }],
   ])("%s ends the effect first, and lasts", async (_name, method, path, body) => {
     const api = spatialApi();
     await start(api, "Living room");
@@ -809,6 +811,93 @@ describe("a room effect and other requests", () => {
     const stopped = await api.read("POST", path, body);
     expect(phases(api)).toEqual(["step", "restore"]);
     expect(stopped.house.lights).toEqual(before);
+  });
+});
+
+describe("bulb effects API", () => {
+  test("starts an effect on one light, and the house says so", async () => {
+    const api = spatialApi();
+    const answer = await api.read("PUT", "/api/lights/lamp-a", { effect: "fire", brightness: 70 });
+    expect(answer).toMatchObject({ ok: true, warnings: [] });
+    expect(answer.house.lights[0]).toMatchObject({ id: "lamp-a", on: true, brightness: 70, activeEffect: "fire" });
+  });
+
+  test("starts an effect on the lamps of a room that have it, and ends it", async () => {
+    const api = spatialApi();
+    const running = async (effect: string) => (await api.read("POST", "/api/rooms/room-living/effect", { effect })).house.lights.map((light: any) => light.activeEffect);
+    expect(await running("candle")).toEqual(["candle", null, "candle", null, null]);
+    expect(api.rig.writes.map(({ id }) => id)).toEqual(["lamp-a", "lamp-c"]);
+    expect(await running("no_effect")).toEqual([null, null, null, null, null]);
+    expect(api.rig.lamps["lamp-a"]).toMatchObject({ on: true, brightness: 70 });
+  });
+
+  test("reaches the lamps of a zone", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/rooms/zone-both/effect", { effect: "sparkle" });
+    expect(api.rig.writes.map(({ id }) => id)).toEqual(["lamp-d"]);
+  });
+
+  test.each([
+    ["an effect the light does not have", "PUT", "/api/lights/lamp-a", { effect: "sparkle" }, "The lamp-a does not have the sparkle effect; it has candle, fire, prism"],
+    ["an effect on a light that has none", "PUT", "/api/lights/lamp-b", { effect: "candle" }, "The lamp-b has no effects of its own"],
+    ["an effect no lamp in the room has", "POST", "/api/rooms/room-living/effect", { effect: "sparkle" }, "no lamp in Living room has the sparkle effect"],
+    ["a room that does not exist", "POST", "/api/rooms/room-gone/effect", { effect: "candle" }, "no room matches that id"],
+    ["a room effect without a name", "POST", "/api/rooms/room-living/effect", {}, "effect"],
+  ])("refuses %s, and writes nothing", async (_name, method, path, body, message) => {
+    const api = spatialApi();
+    const response = await api.call(method, path, body);
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toContain(message);
+    expect(api.rig.writes).toEqual([]);
+  });
+
+  // The cached house holds the level of a step by then, and the bulb would stay at it.
+  test("for a room starts at the levels from before a running room effect", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/animations", { room: "Living room", animation: "breathe" });
+    expect((await api.read("GET", "/api/house")).lights[0].brightness).toBe(28);
+    await api.read("POST", "/api/rooms/room-living/effect", { effect: "candle" });
+    expect(api.rig.lamps["lamp-a"]).toMatchObject({ brightness: 70, effect: "candle" });
+  });
+
+  // Refused before the write, or the running light would have ended for nothing.
+  test.each([
+    ["PUT", "/api/lights/lamp-b"],
+    ["POST", "/api/rooms/room-living/effect"],
+  ])("a refused %s %s leaves a running room effect alone", async (method, path) => {
+    const api = spatialApi();
+    await api.read("POST", "/api/animations", { room: "Living room", animation: "ember" });
+    expect((await api.call(method, path, { effect: "sparkle" })).status).toBe(400);
+    expect(api.rig.effects.status()).not.toBeNull();
+  });
+
+  // Oracle: the lamps from before. `effect` is the lamp's own record in the stand-in bridge.
+  test.each([
+    ["a room effect", "/api/animations", { room: "Living room", animation: "breathe" }, "/api/animations/stop"],
+    ["a light pattern", "/api/spatial/start", { stage: "room-living", shader: "wave" }, "/api/spatial/stop"],
+    ["a space", "/api/spaces/off", {}, "/api/spaces/undo"],
+  ])("goes on after %s is over", async (_name, start, body, stop) => {
+    const api = spatialApi();
+    await api.read("POST", "/api/rooms/room-living/effect", { effect: "candle" });
+    // Off, but it keeps the effect for when it comes on.
+    await api.read("PUT", "/api/lights/lamp-c", { on: false });
+    const before = structuredClone(api.rig.lamps);
+    expect([before["lamp-a"]?.effect, before["lamp-c"]?.effect]).toEqual(["candle", "candle"]);
+    await api.read("POST", start, body);
+    await api.rig.clock.advance(1_000);
+    expect(api.rig.lamps).not.toEqual(before);
+    await api.read("POST", stop);
+    expect(api.rig.lamps).toEqual(before);
+  });
+
+  test("goes on after its room was put back", async () => {
+    const api = spatialApi();
+    const lights = (await api.read("POST", "/api/rooms/room-kitchen/effect", { effect: "sparkle" })).house.lights.filter(({ id }: { id: string }) => id === "lamp-d");
+    const before = structuredClone(api.rig.lamps["lamp-d"]);
+    await api.read("PUT", "/api/rooms/room-kitchen", { xy: { x: 0.2, y: 0.6 }, brightness: 12 });
+    expect(api.rig.lamps["lamp-d"]?.effect).toBeUndefined();
+    await api.read("POST", "/api/rooms/room-kitchen/restore", { lights });
+    expect(api.rig.lamps["lamp-d"]).toEqual(before);
   });
 });
 
@@ -859,6 +948,8 @@ describe("signal API", () => {
     ["a scene in its room", "POST", "/api/scenes/scene-1/recall", {}],
     ["a space", "POST", "/api/spaces/off", {}],
     ["a typed command for its room", "POST", "/api/command", { text: "turn the living room off" }],
+    ["a bulb effect in its room", "POST", "/api/rooms/room-living/effect", { effect: "candle" }],
+    ["a bulb effect on its lamp", "PUT", "/api/lights/lamp-a", { effect: "fire", brightness: 20 }],
   ])("%s ends the signal and lasts", async (_name, method, path, body) => {
     const { api, answer } = await midSignal("Living room");
     expect(await ask(api, method, path, body)).toMatchObject({ ok: true });
@@ -875,6 +966,20 @@ describe("signal API", () => {
     const { api, before } = await midSignal("Living room");
     await ask(api, "POST", "/api/spaces/off", {});
     await ask(api, "POST", "/api/spaces/undo");
+    expect(api.rig.lamps).toEqual(before);
+  });
+
+  test("a bulb effect goes on after a signal, and the house shows it all along", async () => {
+    const api = spatialApi({ writeMs: 20 });
+    await ask(api, "PUT", "/api/lights/lamp-a", { effect: "candle", brightness: 70 });
+    const before = structuredClone(api.rig.lamps);
+    const written = api.rig.writes.length;
+    const answer = api.read("POST", "/api/signal", { target: "lamp-a" });
+    while (api.rig.writes.length === written) await new Promise((resolve) => setImmediate(resolve));
+    await api.rig.clock.advance(100);
+    expect(api.rig.lamps["lamp-a"]?.effect).toBeUndefined();
+    expect((await api.read("GET", "/api/house")).lights[0].activeEffect).toBe("candle");
+    await runUntil(api.rig.clock, answer);
     expect(api.rig.lamps).toEqual(before);
   });
 

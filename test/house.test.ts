@@ -160,6 +160,15 @@ describe("light capabilities", () => {
     expect(read({ dimming, effects: { effect_values: ["no_effect", "candle", "fire"], status: "no_effect" } }).effects).toEqual(["candle", "fire"]);
     expect(read({ dimming }).effects).toEqual([]);
   });
+
+  test.each([
+    ["the effect the bulb runs", { effects: { effect_values: ["no_effect", "candle"], status: "candle" } }, "candle"],
+    ["none for no_effect", { effects: { effect_values: ["no_effect", "candle"], status: "no_effect" } }, null],
+    ["none without a status", { effects: { effect_values: ["no_effect", "candle"] } }, null],
+    ["none for a bulb without effects", {}, null],
+  ])("reads %s", (_name, services, activeEffect) => {
+    expect(read({ dimming, ...services }).activeEffect).toBe(activeEffect);
+  });
 });
 
 describe("zones", () => {

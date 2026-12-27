@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NO_EFFECT, readActiveEffect } from "./bulb-effects.ts";
 import { allocateSceneColors, type SceneColorShare } from "./scene-allocation.ts";
 
 const resourceRefSchema = z.object({
@@ -40,7 +41,7 @@ const lightSchema = z.object({
     })
     .optional(),
   gradient: z.object({}).optional(),
-  effects: z.object({ effect_values: z.array(z.string()).optional() }).optional(),
+  effects: z.object({ effect_values: z.array(z.string()).optional(), status: z.string().optional() }).optional(),
   color_temperature: z
     .object({
       mirek: z.number().nullable().optional(),
@@ -154,6 +155,8 @@ export type HouseLight = {
   gamutType: string | null;
   /** The bridge's own effects for this light, such as candle. */
   effects: string[];
+  /** The one of them that runs now. A lamp that is off can keep one for when it comes on. */
+  activeEffect: string | null;
   reachable: boolean | null;
 };
 
@@ -251,7 +254,8 @@ export function parseHouse(
       capabilities: readCapability(light),
       gamut: light.color?.gamut ?? null,
       gamutType: light.color?.gamut_type ?? null,
-      effects: (light.effects?.effect_values ?? []).filter((effect) => effect !== "no_effect"),
+      effects: (light.effects?.effect_values ?? []).filter((effect) => effect !== NO_EFFECT),
+      activeEffect: readActiveEffect(light.effects?.status),
       reachable: light.owner === undefined ? null : (reach.get(light.owner.rid) ?? null),
     };
   });

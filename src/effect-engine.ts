@@ -101,10 +101,12 @@ export function createEffectEngine(ports: EffectPorts): EffectEngine {
 
   async function play(session: Pick<HueSession, "request">, run: Running, steps: readonly LightWrite[][]): Promise<Outcome> {
     let failure: string | null = null;
+    // Taken from the lamps before every effect, because one that ends gives a bulb its own effect back.
+    const glowing = new Set(run.before.filter(({ activeEffect }) => activeEffect !== null).map(({ id }) => id));
     try {
-      for (const step of steps) {
+      for (const [index, step] of steps.entries()) {
         if (run.ending) break;
-        await Promise.all(step.map((write) => session.request({ method: "PUT", path: `/clip/v2/resource/light/${write.lightId}`, body: lightWriteBody(write) })));
+        await Promise.all(step.map((write) => session.request({ method: "PUT", path: `/clip/v2/resource/light/${write.lightId}`, body: lightWriteBody(write, index === 0 && glowing.has(write.lightId)) })));
         if (!run.ending) await pause(run);
       }
     } catch (error) {

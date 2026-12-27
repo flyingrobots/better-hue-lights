@@ -40,6 +40,7 @@ const house: House = {
       gamut: null,
       gamutType: null,
       effects: [],
+      activeEffect: null,
       reachable: true,
     },
     {
@@ -58,6 +59,7 @@ const house: House = {
       gamut: null,
       gamutType: null,
       effects: [],
+      activeEffect: null,
       reachable: true,
     },
   ],
@@ -121,6 +123,7 @@ describe("preset spaces", () => {
           gamut: null,
           gamutType: null,
           effects: [],
+          activeEffect: null,
           reachable: true,
         },
       ],
