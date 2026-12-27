@@ -10,7 +10,8 @@ import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature, thumbUrl } from "./scene-thumbs.ts";
 import { lightPatchSchema, playScene, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
 import { refusal } from "./request-guard.ts";
-import { applySpace, createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
+import { createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
+import type { SpaceUndo } from "./space-undo.ts";
 import type { SpatialStatus } from "./spatial-engine.ts";
 import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS } from "./spatial-shaders.ts";
 
@@ -54,6 +55,8 @@ export type WebApiDeps = {
   lamps: LampOwner;
   /** Left out, spaces come from `spaces.json` in the config folder. */
   spaces?: Spaces;
+  /** Applies spaces, and takes the last one back. */
+  spaceUndo: SpaceUndo;
   ensureThumb?: (scene: HouseScene) => Promise<string>;
   /** Opens one browser's live feed. Throws when no bridge is paired. */
   events?: () => ReadableStream<Uint8Array>;
@@ -155,7 +158,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   }
 
   if (request.method === "GET" && url.pathname === "/api/spaces") {
-    return json({ spaces: await spaces.list(await deps.session().snapshot()) });
+    return json({ spaces: await spaces.list(await deps.session().snapshot()), canUndoSpace: deps.spaceUndo.offer() });
   }
 
   if (request.method === "POST" && url.pathname === "/api/spaces") {
@@ -165,6 +168,13 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     return json({ ok: true, space, spaces: await spaces.list(house) });
   }
 
+  // Before the route for one space, which would take "undo" for an id.
+  if (request.method === "POST" && url.pathname === "/api/spaces/undo") {
+    const session = deps.session();
+    const warnings = await deps.spaceUndo.putBack(lamps, session);
+    return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
+  }
+
   const spaceMatch = url.pathname.match(/^\/api\/spaces\/([^/]+)$/);
   if (request.method === "POST" && spaceMatch?.[1] !== undefined) {
     const spaceId = decodeId(spaceMatch[1]);
@@ -172,7 +182,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const house = await session.snapshot();
     const space = (await spaces.list(house)).find((candidate) => candidate.id === spaceId);
     if (space === undefined) throw new Error("no space matches that id");
-    const warnings = await lamps.write("all", () => applySpace(session, house, space));
+    const warnings = await deps.spaceUndo.apply(lamps, session, space);
     return json({ ok: true, warnings, house: shown(await session.refreshLights()) });
   }
 

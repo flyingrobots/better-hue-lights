@@ -118,6 +118,9 @@ export type SpaceAction = {
 
 export type Space = { id: string; title: string; detail: string; actions: SpaceAction[] };
 
+/** The spaces, and the one that can be taken back. */
+export type SpaceListing = { spaces: Space[]; canUndoSpace: { title: string } | null };
+
 export type LightSnapshot = {
   id: string;
   on: boolean;
@@ -302,8 +305,10 @@ async function readStage(response: Response): Promise<Stage> {
   return ((await response.json()) as { stage: Stage }).stage;
 }
 
-export async function fetchSpaces(): Promise<Space[]> {
-  return readSpaces(await fetch("/api/spaces"));
+export async function fetchSpaces(): Promise<SpaceListing> {
+  const response = await fetch("/api/spaces");
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as SpaceListing;
 }
 
 /** `current` takes the actions from how the rooms are now. Without an id it makes a new space. */
@@ -324,6 +329,13 @@ async function readSpaces(response: Response): Promise<Space[]> {
 
 export async function applySpace(id: string): Promise<WriteResult> {
   const response = await fetch(`/api/spaces/${encodeURIComponent(id)}`, { method: "POST" });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as WriteResult;
+}
+
+/** Puts every light back to how it was before the last space. */
+export async function undoSpace(): Promise<WriteResult> {
+  const response = await fetch("/api/spaces/undo", { method: "POST" });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as WriteResult;
 }

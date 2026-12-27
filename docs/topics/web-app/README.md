@@ -114,6 +114,7 @@ Each state says what is going on in words, not only with a color.
 | `, not answering` after a lamp's name | The bridge cannot reach that lamp |
 | A pill at the top with a name and Stop | An effect or a pattern runs in a room that is not on screen |
 | A short message in the corner | A write failed, or the bridge took it with a warning |
+| `Applied` and a Space, with an **Undo** button | The whole house changed. **Undo** [puts it back](../spaces/README.md#put-it-back) |
 
 _Table 4. States. A failed write leaves the page showing what the bridge last said, not what you asked for._
 

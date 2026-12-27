@@ -105,15 +105,18 @@ A [Space](../spaces/README.md) sets several rooms.
 
 | Request | Effect |
 | --- | --- |
-| `GET /api/spaces` | Lists them |
+| `GET /api/spaces` | Lists them. `canUndoSpace` is `{title}` of the Space that can be undone, or `null` |
 | `POST /api/spaces` with `{title, current: true}` | Saves the house as it is now |
 | `POST /api/spaces` with `{id?, title, detail?, actions}` | Creates one, or replaces the one with that `id` |
-| `POST /api/spaces/:id` | Applies it to the lights |
+| `POST /api/spaces/:id` | Remembers every light, then applies the Space |
+| `POST /api/spaces/undo` | Puts every light back to how it was before the last Space |
 | `DELETE /api/spaces/:id` | Deletes it. A preset is refused |
 
 _Table 6. Space routes. If `detail` is left out, the server writes one from the actions._
 
 Send `actions` or `current`, not both. A room that no longer exists gives a warning, and the rest of the Space still applies.
+
+The server remembers [one undo](../spaces/README.md#put-it-back), in memory. With nothing to undo, the answer is a 400 with `nothing to undo`, and a running effect goes on. A light that does not go back is in `warnings`, and the undo is used up. If the bridge stops answering, the request fails and you can send it again.
 
 ## Effects and commands
 

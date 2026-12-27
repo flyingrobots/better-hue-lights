@@ -1,6 +1,6 @@
 ---
 title: Spaces
-summary: Set several rooms with one tap, make your own Spaces and know what a Space can hold.
+summary: Set several rooms with one tap, take it back, make your own Spaces and know what a Space can hold.
 type: reference
 created: 2026-12-26T10:45:00-08:00
 visibility: public
@@ -24,6 +24,19 @@ Tap a card. The lights change at once, and there is no preview. The card gets an
 > Awake turns on every light in the house, including bedrooms, at full brightness.
 
 The presets are Awake (everything on, full, neutral white), Sleep (the bathroom at 20 percent, everything else off) and All off. Sleep appears only if a room is called Bathroom.
+
+## Put it back
+
+If you tap a Space by accident, choose **Undo** in the message that appears for ten seconds. After that, the same button is below the cards until you use it or apply another Space.
+
+Undo puts every lamp in the house back to its own power, brightness, and color or white, including the lamps that were off. If a lamp does not go back, it says so, and the others still do. It says nothing about a lamp that was not answering in the first place.
+
+Know its limits:
+
+- It goes back one Space. Applying another one replaces what it remembers. A second tap on the same Space does not.
+- It restores the whole house to the moment before the Space, so it also reverts what you changed since.
+- It ends an effect or a light pattern, and does not start one again. The same goes for a scene that was moving: its lamps keep still.
+- The server holds it in memory. A restart forgets it.
 
 ## Save your own
 

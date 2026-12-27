@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { House } from "../src/house.ts";
 import type { HueSession } from "../src/hue-session.ts";
 import { parseAllowedHosts } from "../src/request-guard.ts";
+import { createSpaceUndo } from "../src/space-undo.ts";
 import { handleApi } from "../src/web-api.ts";
 import { idleLamps } from "./support/idle-lamps.ts";
 
@@ -32,6 +33,7 @@ async function send(base: string, origin: string | null, options: { path?: strin
   const response = await handleApi(new Request(`${base}${options.path ?? "/api/command"}`, { ...init, headers }), {
     session: () => session,
     lamps: idleLamps(),
+    spaceUndo: createSpaceUndo(),
     ...(allowedHosts === undefined ? {} : { allowedHosts }),
   });
   const body = (await response!.json()) as { error?: string };

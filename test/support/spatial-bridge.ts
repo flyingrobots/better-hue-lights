@@ -44,6 +44,7 @@ export type SpatialRig = {
   plan: () => Floorplan | null;
   drop: (reason: string) => void;
   failWrites: (fail: boolean) => void;
+  failReads: (fail: boolean) => void;
   /** Lamps, groups and scenes, by id, whose writes the bridge takes with a warning, or refuses. Neither changes a lamp. */
   trouble: Record<string, "warns" | "refuses">;
 };
@@ -64,6 +65,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
   const active = new Set(options.busy ?? []);
   const areaIds = options.areas ?? [MIXED_AREA];
   let failing = false;
+  let deaf = false;
   const trouble: SpatialRig["trouble"] = {};
   let plan: Floorplan | null = null;
   let drop = (_reason: string): void => undefined;
@@ -129,6 +131,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
   const session = createSession({ bridgeHost: "bridge.example", bridgeId: "001788FFFE123456", applicationKey: "app-key", clientKey: "00112233445566778899aabbccddeeff" }, async (call) => {
     const [kind = "", id = ""] = call.path.replace("/clip/v2/resource/", "").split("/");
     if (call.method === "GET") {
+      if (deaf) throw new Error("bridge returned HTTP 503");
       if (kind === "light") log.push("read lights");
       return reads[kind]?.() ?? list([]);
     }
@@ -172,6 +175,9 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     drop: (reason) => drop(reason),
     failWrites: (fail) => {
       failing = fail;
+    },
+    failReads: (fail) => {
+      deaf = fail;
     },
   };
 }

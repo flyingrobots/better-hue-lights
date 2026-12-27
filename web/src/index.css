@@ -320,6 +320,16 @@
     gap: 0.85rem;
   }
 
+  .space-undo {
+    display: flex;
+    justify-content: center;
+    margin-top: 1rem;
+
+    .ghost { min-width: 0; min-height: 2.75rem; }
+    svg { flex: none; width: 1.05rem; height: 1.05rem; }
+    span { min-width: 0; overflow-wrap: anywhere; }
+  }
+
   .space-cell {
     position: relative;
     display: grid;
@@ -1632,4 +1642,12 @@
   --normal-text: var(--text);
   --normal-border: var(--border);
   font-family: var(--font);
+}
+
+/* The library's button is 24px high, which is too small for a thumb. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  height: 2.75rem;
+  padding-inline: 1.1rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
 }

@@ -59,6 +59,7 @@ Most changes touch one source file, its test and one page of documentation.
 | What a sentence does | `src/command.ts` | `test/command.test.ts`, [command line](../../topics/cli/README.md) |
 | An effect | `src/animate.ts` | `test/animate.test.ts`, [scenes and effects](../../topics/scenes-and-effects/README.md) |
 | What may move a lamp, and what ends when | `src/lamp-owner.ts` | `test/lamp-owner.test.ts`, [how it works](../../topics/architecture/README.md) |
+| What a Space does, and its undo | `src/space-mode.ts`, `src/space-undo.ts` | `test/space-mode.test.ts`, `test/web-api.test.ts`, [Spaces](../../topics/spaces/README.md) |
 | A light pattern | `src/spatial-shaders.ts` | `test/spatial-shaders.test.ts`, [light patterns](../../topics/light-patterns/README.md) |
 | A route | `src/web-api.ts` | `test/web-api.test.ts`, [HTTP API](../../topics/http-api/README.md) |
 | Who may call the API | `src/request-guard.ts` | `test/request-guard.test.ts`, [HTTP API](../../topics/http-api/README.md) |

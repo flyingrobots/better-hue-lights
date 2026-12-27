@@ -9,6 +9,7 @@ import { openLamps } from "./lamp-host.ts";
 import { writeResponse } from "./node-response.ts";
 import { parseAllowedHosts } from "./request-guard.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
+import { createSpaceUndo } from "./space-undo.ts";
 import { handleApi, publicHouse } from "./web-api.ts";
 
 const host = process.env.BETTER_HUE_LIGHTS_HOST ?? "127.0.0.1";
@@ -18,6 +19,7 @@ const dist = join(import.meta.dirname, "..", "web", "dist");
 
 let session: LiveHueSession | null = null;
 const lamps = openLamps();
+const spaceUndo = createSpaceUndo();
 
 function currentSession(): LiveHueSession {
   if (session === null) session = openSession();
@@ -57,7 +59,7 @@ shutDownOn(["SIGTERM", "SIGINT"], lampStops(lamps));
 const server = createServer(async (req, res) => {
   try {
     const request = await toRequest(req);
-    const api = await handleApi(request, { session: currentSession, lamps, events: feed.subscribe, allowedHosts });
+    const api = await handleApi(request, { session: currentSession, lamps, spaceUndo, events: feed.subscribe, allowedHosts });
     const response = api ?? (await serveApp(request, dist));
     await writeResponse(res, response);
   } catch (error) {

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { House } from "../src/house.ts";
 import { createSession, type HueSession } from "../src/hue-session.ts";
-import type { LampOwner, LampPorts } from "../src/lamp-owner.ts";
+import type { LampPorts } from "../src/lamp-owner.ts";
 import { sceneSignature } from "../src/scene-thumbs.ts";
 import { createSpaces, type Space } from "../src/space-mode.ts";
+import { createSpaceUndo } from "../src/space-undo.ts";
 import { handleApi as handle, type WebApiDeps } from "../src/web-api.ts";
 import { idleLamps } from "./support/idle-lamps.ts";
-import { createSpatialRig, MIXED_AREA } from "./support/spatial-bridge.ts";
+import { createSpatialRig, MIXED_AREA, type BridgeOptions } from "./support/spatial-bridge.ts";
 
 const house: House = {
   homeGroupedLightId: "group-home",
@@ -34,8 +35,9 @@ const house: House = {
   scenes: [{ id: "scene-1", name: "Energize", roomId: "room-kitchen", roomName: "Kitchen", colors: [], allocation: [], brightness: 100, mirek: 156, active: false, hasPalette: false, dynamic: false }],
 };
 
-/** A test that does not name the lamps gets some that nothing is moving. */
-const handleApi = (request: Request, deps: Omit<WebApiDeps, "lamps"> & { lamps?: LampOwner }) => handle(request, { lamps: idleLamps(), ...deps });
+/** A test that does not name the lamps gets some that nothing is moving, and one that does not name the undo gets an empty one. */
+const handleApi = (request: Request, deps: Omit<WebApiDeps, "lamps" | "spaceUndo"> & Partial<Pick<WebApiDeps, "lamps" | "spaceUndo">>) =>
+  handle(request, { lamps: idleLamps(), spaceUndo: createSpaceUndo(), ...deps });
 
 function fakeSession(calls: Array<{ method: string; path: string; body?: string }>): HueSession {
   return {
@@ -290,8 +292,9 @@ describe("spaces API", () => {
     expect(space.detail).toBe("Mine");
     await api.call("POST", "/api/spaces", { id: space.id, title: "Late", actions: [{ roomId: "room-kitchen", on: true, brightness: 10 }] });
     expect((await api.call("POST", `/api/spaces/${space.id}`)).status).toBe(200);
-    expect(api.calls[0]).toMatchObject({ method: "PUT", path: "/clip/v2/resource/grouped_light/group-home" });
-    expect(api.calls[0]?.body).toContain('"brightness":10');
+    const [write] = api.calls.filter(({ method }) => method === "PUT");
+    expect(write?.path).toBe("/clip/v2/resource/grouped_light/group-home");
+    expect(write?.body).toContain('"brightness":10');
     expect((await api.call("DELETE", `/api/spaces/${space.id}`)).status).toBe(200);
     expect((await api.list()).map((entry) => entry.title)).toEqual(["Awake", "All off"]);
   });
@@ -313,6 +316,168 @@ describe("spaces API", () => {
     const api = spacesApi();
     expect((await api.call("POST", "/api/spaces/gone")).status).toBe(400);
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe("undoing a space", () => {
+  const AS_IT_WAS = ["lamp-a on 70% xy 0.5,0.4", "lamp-b on 40% mirek 370", "lamp-c off 25%", "plug-p on", "lamp-d off 90% xy 0.2,0.1"];
+  const lampsOf = (api: ReturnType<typeof spatialApi>): string[] =>
+    Object.entries(api.rig.lamps).map(([id, { on, brightness, xy, mirek }]) =>
+      [id, on ? "on" : "off", brightness === undefined ? "" : `${brightness}%`, mirek !== undefined ? `mirek ${mirek}` : xy === undefined ? "" : `xy ${xy.x},${xy.y}`].filter((part) => part !== "").join(" "),
+    );
+  const offered = async (api: ReturnType<typeof spatialApi>): Promise<unknown> => (await api.read("GET", "/api/spaces")).canUndoSpace;
+
+  // Oracle: the lamps in the stand-in bridge, written down before anything was applied.
+  test.each(["off", "awake"])("puts the whole house back after %s: power, brightness, color and white", async (space) => {
+    const api = spatialApi();
+    const before = (await api.read("GET", "/api/house")).lights;
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
+    await api.read("POST", `/api/spaces/${space}`);
+    expect(lampsOf(api)).not.toEqual(AS_IT_WAS);
+    const undone = await api.read("POST", "/api/spaces/undo");
+    expect(undone).toMatchObject({ ok: true, warnings: [] });
+    expect(undone.house.lights).toEqual(before);
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
+  });
+
+  test("is offered by name after a space, once, and with nothing to undo it is refused and writes nothing", async () => {
+    const api = spatialApi();
+    expect(await offered(api)).toBeNull();
+    await api.read("POST", "/api/spaces/off");
+    expect(await offered(api)).toEqual({ title: "All off" });
+    await api.read("POST", "/api/spaces/undo");
+    expect(await offered(api)).toBeNull();
+    const writes = api.rig.writes.length;
+    const again = await api.call("POST", "/api/spaces/undo");
+    expect([again.status, await again.json()]).toEqual([400, { error: "nothing to undo" }]);
+    expect(api.rig.writes).toHaveLength(writes);
+  });
+
+  test("remembers what the bridge says now, and not an older reading", async () => {
+    const api = spatialApi();
+    await api.read("GET", "/api/house");
+    api.rig.lamps["lamp-a"] = { on: true, brightness: 12, mirek: 200, xy: { x: 0.45, y: 0.41 } };
+    await api.read("POST", "/api/spaces/off");
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)[0]).toBe("lamp-a on 12% mirek 200");
+  });
+
+  test.each([
+    ["an effect", "/api/animations", { room: "Living room", animation: "ember" }],
+    ["a light pattern", "/api/spatial/start", { stage: "room-living", shader: "plasma" }],
+  ])("a space that ends %s remembers the lamps from before it", async (_name, path, body) => {
+    const api = spatialApi();
+    await api.read("POST", path, body);
+    await api.rig.clock.advance(3_000);
+    expect(lampsOf(api)).not.toEqual(AS_IT_WAS);
+    await api.read("POST", "/api/spaces/off");
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
+  });
+
+  test.each([
+    ["an effect", "/api/animations", { room: "Living room", animation: "ember" }],
+    ["a light pattern", "/api/spatial/start", { stage: "room-living", shader: "plasma" }],
+  ])("ends %s that was started since", async (_name, path, body) => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spaces/awake");
+    await api.read("POST", path, body);
+    await api.rig.clock.advance(3_000);
+    expect((await api.read("POST", "/api/spaces/undo")).house).toMatchObject({ activeAnimation: null, activeSpatial: null });
+    await api.rig.clock.advance(3_000);
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
+  });
+
+  test("with nothing to undo leaves an effect running", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/animations", { room: "Living room", animation: "ember" });
+    await api.call("POST", "/api/spaces/undo");
+    expect(api.rig.effects.status()).not.toBeNull();
+  });
+
+  test("a second tap on the same space keeps the house from before the first, whatever a silent lamp says", async () => {
+    const api = spatialApi({ silent: ["lamp-d"] });
+    await api.read("POST", "/api/spaces/off");
+    api.rig.lamps["lamp-d"]!.on = true;
+    await api.read("POST", "/api/spaces/off");
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
+  });
+
+  test("the same space after a change to the house remembers that change", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spaces/off");
+    await api.read("PUT", "/api/lights/lamp-d", { on: true, brightness: 15 });
+    await api.read("POST", "/api/spaces/off");
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(["lamp-a off 70% xy 0.5,0.4", "lamp-b off 40% mirek 370", "lamp-c off 25%", "plug-p off", "lamp-d on 15% xy 0.2,0.1"]);
+  });
+
+  test("another space is the one that is undone, even when it changes nothing", async () => {
+    const allOff = { detail: "", actions: [{ home: true, on: false }] };
+    const api = spatialApi({}, [{ id: "off", title: "All off", ...allOff }, { id: "away", title: "Away", ...allOff }]);
+    await api.read("POST", "/api/spaces/off");
+    const dark = lampsOf(api);
+    await api.read("POST", "/api/spaces/away");
+    expect(await offered(api)).toEqual({ title: "Away" });
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(dark);
+  });
+
+  test("goes back one space, and not two", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spaces/awake");
+    const awake = lampsOf(api);
+    await api.read("POST", "/api/spaces/off");
+    expect(await offered(api)).toEqual({ title: "All off" });
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(awake);
+    expect((await api.call("POST", "/api/spaces/undo")).status).toBe(400);
+  });
+
+  test("a space that is refused leaves the last undo alone", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spaces/off");
+    expect((await api.call("POST", "/api/spaces/gone")).status).toBe(400);
+    expect(await offered(api)).toEqual({ title: "All off" });
+  });
+
+  test("a space whose rooms are all gone leaves the last undo alone", async () => {
+    const api = spatialApi({}, [{ id: "off", title: "All off", detail: "", actions: [{ home: true, on: false }] }, { id: "attic", title: "Attic", detail: "", actions: [{ roomId: "room-gone", on: true }] }]);
+    await api.read("POST", "/api/spaces/off");
+    expect((await api.call("POST", "/api/spaces/attic")).status).toBe(400);
+    expect(await offered(api)).toEqual({ title: "All off" });
+  });
+
+  test("one lamp that refuses is reported, and the others still go back", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spaces/off");
+    api.rig.trouble["lamp-b"] = "refuses";
+    expect((await api.read("POST", "/api/spaces/undo")).warnings).toEqual(["bridge returned HTTP 503"]);
+    expect(lampsOf(api)).toEqual(AS_IT_WAS.map((lamp) => (lamp.startsWith("lamp-b") ? "lamp-b off 40% mirek 370" : lamp)));
+  });
+
+  test("stays on offer when the bridge does not answer, so it can be tried again", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spaces/off");
+    api.rig.failWrites(true);
+    api.rig.failReads(true);
+    expect((await api.call("POST", "/api/spaces/undo")).status).toBe(400);
+    api.rig.failWrites(false);
+    api.rig.failReads(false);
+    expect(await offered(api)).toEqual({ title: "All off" });
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
+  });
+
+  test.each(["left there", "tried again"])("a space the bridge takes only in part, and that is then %s, can be undone", async (tries) => {
+    const api = spatialApi({}, [{ id: "split", title: "Split", detail: "", actions: [{ roomId: "room-living", on: false }, { roomId: "room-kitchen", on: true, brightness: 30 }] }]);
+    api.rig.trouble["group-room-kitchen"] = "refuses";
+    expect((await api.call("POST", "/api/spaces/split")).status).toBe(400);
+    delete api.rig.trouble["group-room-kitchen"];
+    if (tries === "tried again") await api.read("POST", "/api/spaces/split");
+    await api.read("POST", "/api/spaces/undo");
+    expect(lampsOf(api)).toEqual(AS_IT_WAS);
   });
 });
 
@@ -561,12 +726,13 @@ function phases(api: ReturnType<typeof spatialApi>): string[] {
   return names.filter((name, index) => name !== names[index - 1]);
 }
 
-function spatialApi() {
-  const rig = createSpatialRig();
-  const spaces = createSpaces({ read: async () => null, write: async () => undefined });
+function spatialApi(options: BridgeOptions = {}, stored: Space[] | null = null) {
+  const rig = createSpatialRig(options);
+  const spaces = createSpaces({ read: async () => stored, write: async () => undefined });
+  const spaceUndo = createSpaceUndo();
   async function call(method: string, path: string, body?: unknown): Promise<Response> {
     const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
-    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, lamps: rig.owner, spaces });
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, lamps: rig.owner, spaces, spaceUndo });
     if (response === null) throw new Error("not an API route");
     return response;
   }

@@ -17,6 +17,7 @@ import { createRoomsView } from "@/lib/rooms-view";
 import { parseScenePins } from "@/lib/scene-pins";
 import { createSliderDrafts } from "@/lib/slider-drafts";
 import { createSpaceList } from "@/lib/space-list";
+import { createSpaceTaps } from "@/lib/space-taps";
 import { storedValue } from "@/lib/stored-value";
 import { applyTheme, readTheme, watchSystemTheme, type ThemeChoice } from "@/lib/theme";
 import { briefError, warningNotice } from "@/lib/warnings";
@@ -26,6 +27,7 @@ type Page = (typeof PAGES)[number];
 
 const PAGE_KEYS: Readonly<Record<string, Page>> = { "1": "spaces", "2": "rooms", "3": "settings", "4": "floorplan" };
 const TOAST_MS = 4000;
+const UNDO_TOAST_MS = 10_000;
 const ROOM_HASH = "#room=";
 
 const notices: Notices = {
@@ -48,7 +50,21 @@ const control = createHouseControl(api, storedValue("better-hue-lights-room-rest
 const { store, moving, previews } = control;
 const { house, rooms, writing, runningEffect, runningPattern } = store;
 const spaceList = createSpaceList(api, notices);
-const { spaces } = spaceList;
+const { spaces, undoable } = spaceList;
+const spaceTaps = createSpaceTaps(control, spaceList, (title, undo) => {
+  const id = toast.success(`Applied "${title}"`, {
+    duration: UNDO_TOAST_MS,
+    action: {
+      label: "Undo",
+      onClick(event) {
+        // The message closes once the undo is done, and not on the press.
+        event.preventDefault();
+        undo();
+      },
+    },
+  });
+  return () => void toast.dismiss(id);
+});
 const view = createRoomsView(control, {
   pins: storedValue("better-hue-lights-pinned-scenes", parseScenePins, JSON.stringify),
   pickerStyle: storedValue("better-hue-lights-picker-style", parsePickerStyle, (style) => style),
@@ -256,8 +272,10 @@ onUnmounted(() => {
       v-else-if="page === 'spaces'"
       :spaces="spaces"
       :house="house"
+      :undoable="undoable"
       :disabled="writing"
-      @choose="control.applySpace"
+      @choose="spaceTaps.choose"
+      @undo="spaceTaps.undo"
       @edit="(space) => (spaceTarget = { space })"
       @save-current="spaceTarget = { space: null }"
     />

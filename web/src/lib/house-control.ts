@@ -7,7 +7,7 @@ import { createRoomSwitch, type RoomMemory } from "./room-switch";
 import { createScenePreviews, type ScenePreviewApi, type ScenePreviews } from "./scene-previews";
 import { createTypedCommand, type TypedCommandApi } from "./typed-command";
 
-export type HouseApi = ColorDragApi & MovingLightApi & ScenePreviewApi & TypedCommandApi & { applySpace: (id: string) => Promise<WriteResult> };
+export type HouseApi = ColorDragApi & MovingLightApi & ScenePreviewApi & TypedCommandApi & { applySpace: (id: string) => Promise<WriteResult>; undoSpace: () => Promise<WriteResult> };
 
 /** Everything the page can do to the lamps. */
 export type HouseControl = {
@@ -20,7 +20,9 @@ export type HouseControl = {
   toggleLight: (light: HouseLight) => Promise<void>;
   dimRoom: (room: HouseRoom, brightness: number) => Promise<void>;
   dimLight: (light: HouseLight, brightness: number) => Promise<void>;
-  applySpace: (space: Space) => Promise<void>;
+  /** Both are true once the server has done it, and false when another change is under way or it failed. */
+  applySpace: (space: Space) => Promise<boolean>;
+  undoSpace: () => Promise<boolean>;
 };
 
 export function createHouseControl(api: HouseApi, memory: RoomMemory, ports: HouseStorePorts): HouseControl {
@@ -45,8 +47,11 @@ export function createHouseControl(api: HouseApi, memory: RoomMemory, ports: Hou
     async dimLight(light, brightness) {
       await store.write(`light:${light.id}`, (current) => patchLight(current, light.id, { brightness }), () => api.putLight(light.id, { brightness }));
     },
-    async applySpace(space) {
-      await store.write("space", (current) => patchSpace(current, space.actions), () => api.applySpace(space.id));
+    applySpace: (space) => store.write("space", (current) => patchSpace(current, space.actions), () => api.applySpace(space.id)),
+    undoSpace() {
+      // Otherwise the space would stay on screen for a moment after it is undone.
+      store.forgetEchoes();
+      return store.write("space", null, api.undoSpace);
     },
   };
 }

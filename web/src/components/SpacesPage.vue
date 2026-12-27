@@ -7,12 +7,15 @@ import { matchesHouse } from "../../../src/space-match";
 const props = defineProps<{
   spaces: readonly Space[];
   house: House | null;
+  /** The space that can be taken back. */
+  undoable: { title: string } | null;
   /** The lamps are busy with another change. */
   disabled: boolean;
 }>();
 
 const emit = defineEmits<{
   choose: [space: Space];
+  undo: [];
   edit: [space: Space];
   saveCurrent: [];
 }>();
@@ -40,4 +43,14 @@ const active = computed(() => {
     </div>
     <button type="button" class="space-add" @click="emit('saveCurrent')">+ Save current</button>
   </section>
+  <!-- Below the cards, so that they do not move under a finger when it appears. -->
+  <div v-if="undoable !== null" class="space-undo">
+    <button type="button" class="ghost" :disabled="disabled" @click="emit('undo')">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </svg>
+      <span>Undo "{{ undoable.title }}"</span>
+    </button>
+  </div>
 </template>

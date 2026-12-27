@@ -151,6 +151,11 @@ export function createPageRig(): PageRig {
         endEffect();
         change({ ...server, lights: server.lights.map((light) => ({ ...light, on: false })) });
       }, written),
+    undoSpace: () =>
+      send("undo", () => {
+        endEffect();
+        change({ ...server, lights: pageHouse().lights });
+      }, written),
     runCommand: (text) => send(`command ${text}`, () => change({ ...server, lights: server.lights.map((light) => ({ ...light, brightness: 11 })) }), written),
     startAnimation: (room, animation) =>
       send(`start ${animation}`, () => {
