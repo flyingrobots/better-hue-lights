@@ -18,3 +18,7 @@ export function spacesPath(configDir = defaultConfigDir()): string {
 export function floorplanPath(configDir = defaultConfigDir()): string {
   return join(configDir, "floorplan.json");
 }
+
+export function patternsPath(configDir = defaultConfigDir()): string {
+  return join(configDir, "patterns.json");
+}

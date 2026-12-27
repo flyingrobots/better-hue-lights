@@ -1,4 +1,5 @@
-import type { Point, ShaderClock, SpatialShader } from "../../../src/spatial-shaders";
+import type { Pattern, PatternRecipe } from "../../../src/spatial-recipes";
+import type { Point, ShaderClock } from "../../../src/spatial-shaders";
 
 export type Gamut = Record<"red" | "green" | "blue", { x: number; y: number }>;
 
@@ -80,7 +81,7 @@ export type Stage = {
   moved: boolean;
 };
 
-export type SpatialSettings = { stage: string; shader: SpatialShader; speed: number; intensity: number };
+export type SpatialSettings = { stage: string; shader: Pattern; speed: number; intensity: number };
 
 /** The light pattern the server is running. */
 export type SpatialStatus = Omit<SpatialSettings, "stage"> & { stageId: string; stage: string; mode: Stage["mode"]; seed: number; time: number; lightIds: string[] };
@@ -158,8 +159,19 @@ const STREAM_RETRY_MS = 5_000;
 /** A phone can kill the connection of a page in the background without telling it. */
 const HIDDEN_TOO_LONG_MS = 20_000;
 
+export type HouseHandlers = {
+  house: (house: House) => void;
+  patch: (patch: HousePatch) => void;
+  animation: (active: ActiveAnimation | null) => void;
+  spatial: (active: SpatialStatus | null) => void;
+  /** An agent shows a recipe. Nothing has been started or saved. */
+  preview: (recipe: PatternRecipe) => void;
+  patterns: (saved: PatternRecipe[]) => void;
+  closed: () => void;
+};
+
 /** Follows live changes until the returned function is called. Each connection starts with a whole house. */
-export function followHouse(handlers: { house: (house: House) => void; patch: (patch: HousePatch) => void; animation: (active: ActiveAnimation | null) => void; spatial: (active: SpatialStatus | null) => void; closed: () => void }): () => void {
+export function followHouse(handlers: HouseHandlers): () => void {
   let source: EventSource | null = null;
   let retry: number | undefined;
   let hiddenAt: number | null = null;
@@ -177,6 +189,8 @@ export function followHouse(handlers: { house: (house: House) => void; patch: (p
     next.addEventListener("spatial", (event: MessageEvent<string>) =>
       handlers.spatial((JSON.parse(event.data) as { activeSpatial: SpatialStatus | null }).activeSpatial),
     );
+    next.addEventListener("pattern_preview", (event: MessageEvent<string>) => handlers.preview((JSON.parse(event.data) as { recipe: PatternRecipe }).recipe));
+    next.addEventListener("patterns", (event: MessageEvent<string>) => handlers.patterns((JSON.parse(event.data) as { patterns: PatternRecipe[] }).patterns));
     next.addEventListener("error", () => {
       handlers.closed();
       // The browser retries a dropped connection itself, but gives up on an error page, such as the proxy's during a restart.
@@ -288,6 +302,23 @@ export async function stopSpatial(): Promise<WriteResult> {
   const response = await fetch("/api/spatial/stop", { method: "POST" });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as WriteResult;
+}
+
+export async function fetchPatterns(): Promise<PatternRecipe[]> {
+  return readPatterns(await fetch("/api/patterns"));
+}
+
+export async function savePattern(recipe: PatternRecipe): Promise<PatternRecipe[]> {
+  return readPatterns(await fetch("/api/patterns", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(recipe) }));
+}
+
+export async function deletePattern(id: string): Promise<PatternRecipe[]> {
+  return readPatterns(await fetch(`/api/patterns/${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
+async function readPatterns(response: Response): Promise<PatternRecipe[]> {
+  if (!response.ok) throw new Error(await readError(response));
+  return ((await response.json()) as { patterns: PatternRecipe[] }).patterns;
 }
 
 export async function savePositions(stageId: string, points: Record<string, Point>): Promise<Stage> {

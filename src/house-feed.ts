@@ -4,6 +4,7 @@ import { diffHouse, groupsDisagree } from "./house-events.ts";
 import type { BridgeEvent, BridgeEventHandlers } from "./hue-events.ts";
 import type { LiveHueSession } from "./hue-session.ts";
 import type { SpatialStatus } from "./spatial-engine.ts";
+import type { PatternRecipe } from "./spatial-recipes.ts";
 
 export type FeedSession = Pick<LiveHueSession, "snapshot" | "refreshLights" | "applyEvents">;
 
@@ -21,12 +22,16 @@ export type HouseFeedPorts = {
 };
 
 export type HouseFeed = {
-  /** One browser's Server-Sent Events: `house` for everything, then `patch` for changes, and `animation` and `spatial` for what is running. */
+  /** One browser's Server-Sent Events: `house` for everything, then `patch` for changes, `animation` and `spatial` for what is running, and `pattern_preview` and `patterns` for recipes. */
   subscribe: () => ReadableStream<Uint8Array>;
   /** Tells every browser which effect is running. A browser still waiting for its house learns it from that. */
   sendAnimation: (activeAnimation: ActiveAnimation | null) => void;
   /** The same for the light pattern. */
   sendSpatial: (activeSpatial: SpatialStatus | null) => void;
+  /** Shows every browser a recipe that nobody has started, and says how many browsers got it. */
+  sendPreview: (recipe: PatternRecipe) => number;
+  /** Tells every browser which recipes are saved. */
+  sendPatterns: (patterns: PatternRecipe[]) => void;
   browsers: () => number;
 };
 
@@ -149,9 +154,10 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
     write(browser, message("house", ports.present(house)));
   }
 
-  /** A browser without its house yet learns this from the house. */
-  function broadcast(text: string): void {
+  /** A browser without its house yet learns what is running from the house. It cannot draw a recipe before that either. */
+  function broadcast(text: string): number {
     for (const browser of browsers) if (browser.hasHouse) write(browser, text);
+    return [...browsers].filter((browser) => browser.hasHouse).length;
   }
 
   return {
@@ -178,12 +184,14 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
         { highWaterMark: MAX_BACKLOG },
       );
     },
-    sendAnimation: (activeAnimation) => broadcast(message("animation", { activeAnimation })),
-    sendSpatial: (activeSpatial) => broadcast(message("spatial", { activeSpatial })),
+    sendAnimation: (activeAnimation) => void broadcast(message("animation", { activeAnimation })),
+    sendSpatial: (activeSpatial) => void broadcast(message("spatial", { activeSpatial })),
+    sendPreview: (recipe) => broadcast(message("pattern_preview", { recipe })),
+    sendPatterns: (patterns) => void broadcast(message("patterns", { patterns })),
     browsers: () => browsers.size,
   };
 }
 
-function message(event: "house" | "patch" | "animation" | "spatial", data: unknown): string {
+function message(event: "house" | "patch" | "animation" | "spatial" | "pattern_preview" | "patterns", data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }

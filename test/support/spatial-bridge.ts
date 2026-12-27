@@ -3,9 +3,12 @@ import type { Entertainment } from "../../src/entertainment.ts";
 import type { Floorplan } from "../../src/floorplan.ts";
 import { createSession, type LiveHueSession } from "../../src/hue-session.ts";
 import { wireLamps, type LampOwner } from "../../src/lamp-owner.ts";
+import type { PatternLibrary } from "../../src/pattern-library.ts";
 import type { SignalRunner } from "../../src/signal.ts";
 import type { SpatialEngine } from "../../src/spatial-engine.ts";
+import type { PatternRecipe } from "../../src/spatial-recipes.ts";
 import { createClock, type ManualClock } from "./clock.ts";
+import { memoryPatterns } from "./recipes.ts";
 
 export const MIXED_AREA = "5d0c1f3a-6b2e-4c47-9a18-3e7f20b4d601";
 export const LIVING_AREA = "b7e42c90-1d5f-4e83-8c26-94a0f1d37e02";
@@ -18,6 +21,8 @@ export type BridgeOptions = {
   /** Areas another app is streaming to. */
   busy?: string[];
   silent?: string[];
+  /** Light patterns that are saved already. The library does not check them, as if somebody had edited the file. */
+  recipes?: PatternRecipe[];
   failLink?: boolean;
   failStop?: boolean;
   /** How long the bridge takes to answer a light write. */
@@ -38,6 +43,7 @@ export type SpatialRig = {
   entertainment: Entertainment;
   signals: SignalRunner;
   owner: LampOwner;
+  patterns: PatternLibrary;
   lamps: Record<string, Lamp>;
   /** Everything that reached the bridge or the ports, in order. */
   log: string[];
@@ -154,6 +160,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     return list([]);
   });
 
+  const patterns = memoryPatterns(options.recipes);
   const { spatial: engine, effects, entertainment, signals, owner } = wireLamps({
     now: clock.now,
     setTimer: clock.setTimer,
@@ -164,6 +171,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
       drop = onClosed;
       return { send: (packet) => packets.push({ at: clock.now(), packet }), close: async () => void log.push("link closed") };
     },
+    recipes: () => patterns.list(),
     floorplan: {
       read: async () => plan,
       write: async (next) => {
@@ -172,7 +180,7 @@ export function createSpatialRig(options: BridgeOptions = {}): SpatialRig {
     },
   });
   return {
-    clock, session, engine, effects, entertainment, signals, owner, lamps, trouble, log, writes, packets,
+    clock, session, engine, effects, entertainment, signals, owner, patterns, lamps, trouble, log, writes, packets,
     plan: () => plan,
     drop: (reason) => drop(reason),
     failWrites: (fail) => {

@@ -7,6 +7,7 @@ import { patternSchema, type HueControl } from "./hue-control.ts";
 import { openSession, type HueSession } from "./hue-session.ts";
 import { openLamps } from "./lamp-host.ts";
 import type { LampOwner } from "./lamp-owner.ts";
+import { recipeDraftSchema } from "./recipe-schema.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
 import { signalSchema } from "./signal.ts";
 import { SPATIAL_SHADERS } from "./spatial-shaders.ts";
@@ -100,10 +101,10 @@ function createHueServer(control: HueControl): McpServer {
   server.registerTool(
     "start_pattern",
     {
-      description: `Move a light pattern across the lamps of a room, a zone or an entertainment area. Patterns: ${SPATIAL_SHADERS.join(", ")}. It returns immediately and runs until stop_pattern, which restores the previous light state.`,
+      description: `Move a light pattern across the lamps of a room, a zone or an entertainment area. The built-in patterns are ${SPATIAL_SHADERS.join(", ")}; list_patterns has the saved ones. It returns immediately and runs until stop_pattern, which restores the previous light state.`,
       inputSchema: z.object({
         room: z.string().describe("Room, zone or entertainment area name"),
-        shader: patternSchema.shape.shader,
+        shader: z.string().trim().min(1).max(64).describe("A built-in pattern, or the name or id of a saved one"),
         speed: patternSchema.shape.speed,
         intensity: patternSchema.shape.intensity.describe("From 0, which is black, to 1"),
       }),
@@ -118,6 +119,45 @@ function createHueServer(control: HueControl): McpServer {
       inputSchema: z.object({}),
     },
     async () => textResult(await control.stopPattern()),
+  );
+
+  server.registerTool(
+    "preview_pattern",
+    {
+      description:
+        "Show a new light pattern on the Floorplan of every open page, without changing a lamp. Use it first when a person describes a pattern in words. For \"slow embers drifting toward the window\" with the window at the back: a dim warm base, and one embers layer with angleDeg 270, rate 0.4 and size 0.4. The person can then start or save it from the page. A pattern that could flash more than three times in a second is refused, and the error says what to change. In the answer, pages is how many open pages show it; when it is 0, ask the person to open the page and send it again. To change the pattern, send it again with the id from the answer.",
+      inputSchema: recipeDraftSchema,
+    },
+    async (draft) => textResult(await control.previewPattern(draft)),
+  );
+
+  server.registerTool(
+    "save_pattern",
+    {
+      description: "Save a light pattern, so that the page lists it and start_pattern can start it by name. It takes what preview_pattern takes and changes no lamp. Save only what the person asked to keep. With the id of a saved pattern it replaces that one.",
+      inputSchema: recipeDraftSchema,
+    },
+    async (draft) => textResult(await control.savePattern(draft)),
+  );
+
+  server.registerTool(
+    "list_patterns",
+    {
+      description: "List the light patterns: the names of the built-in ones, and every saved one in full, with its id.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => textResult({ builtIn: SPATIAL_SHADERS, saved: await control.patterns() }),
+  );
+
+  server.registerTool(
+    "delete_pattern",
+    {
+      description: "Delete a saved light pattern for good, and answer with what it was. Where it is running it goes on until it is stopped. Use it only when the person asked for it.",
+      inputSchema: z.object({ id: z.string().min(1).describe("The id from list_patterns, not the name") }),
+      annotations: { destructiveHint: true },
+    },
+    async ({ id }) => textResult(await control.deletePattern(id)),
   );
 
   server.registerTool(

@@ -7,6 +7,7 @@ import { openHueStream } from "./hue-http.ts";
 import { openSession, type LiveHueSession } from "./hue-session.ts";
 import { openLamps } from "./lamp-host.ts";
 import { writeResponse } from "./node-response.ts";
+import { createPatternLibrary, filePatternStore } from "./pattern-library.ts";
 import { publicHouse } from "./public-house.ts";
 import { parseAllowedHosts } from "./request-guard.ts";
 import { lampStops, shutDownOn } from "./shutdown.ts";
@@ -21,6 +22,7 @@ const dist = join(import.meta.dirname, "..", "web", "dist");
 let session: LiveHueSession | null = null;
 const lamps = openLamps();
 const spaceUndo = createSpaceUndo();
+const patterns = createPatternLibrary(filePatternStore());
 
 function currentSession(): LiveHueSession {
   if (session === null) session = openSession();
@@ -54,6 +56,7 @@ const feed = createHouseFeed({
 
 lamps.effects.onChange(() => feed.sendAnimation(lamps.effects.status()));
 lamps.spatial.onChange(() => feed.sendSpatial(lamps.spatial.status()));
+patterns.onChange(feed.sendPatterns);
 
 // Not SIGHUP, because handling it would end a server that was started with nohup.
 shutDownOn(["SIGTERM", "SIGINT"], lampStops(lamps));
@@ -61,7 +64,7 @@ shutDownOn(["SIGTERM", "SIGINT"], lampStops(lamps));
 const server = createServer(async (req, res) => {
   try {
     const request = await toRequest(req);
-    const api = await handleApi(request, { session: currentSession, lamps, spaceUndo, events: feed.subscribe, allowedHosts });
+    const api = await handleApi(request, { session: currentSession, lamps, spaceUndo, patterns, preview: feed.sendPreview, events: feed.subscribe, allowedHosts });
     const response = api ?? (await serveApp(request, dist));
     await writeResponse(res, response);
   } catch (error) {

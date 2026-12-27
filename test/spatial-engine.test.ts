@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { SpatialSettings, SpatialStatus } from "../src/spatial-engine.ts";
+import { evaluateRecipe, type Pattern } from "../src/spatial-recipes.ts";
 import { evaluateShader, type Point, type SpatialShader } from "../src/spatial-shaders.ts";
 import { createSpatialRig, LIVING_AREA, MIXED_AREA, type SpatialRig } from "./support/spatial-bridge.ts";
+import { EMBERS, STROBE } from "./support/recipes.ts";
 
 const settings = (stage: string, more: Partial<SpatialSettings> = {}): SpatialSettings => ({ stage, shader: "wave", speed: 1, intensity: 1, ...more });
 
@@ -232,6 +234,52 @@ describe("spatial engine and everything else", () => {
   });
 });
 
+describe("a recipe on the lamps", () => {
+  const painted = (point: Point, time: number): number[] => {
+    const { r, g, b } = evaluateRecipe(EMBERS, point, time, { intensity: 1, seed: 7 });
+    return [r, g, b].map((level) => Math.round(level * 0xffff));
+  };
+
+  test.each<[string, SpatialSettings["shader"]]>([["its id", EMBERS.id], ["its name", "slow embers"], ["itself, unsaved", EMBERS]])("runs by %s", async (_name, shader) => {
+    const rig = createSpatialRig({ recipes: typeof shader === "string" ? [EMBERS] : [] });
+    expect(await rig.engine.start(rig.session, settings(MIXED_AREA, { shader }))).toMatchObject({ shader: EMBERS, seed: 7, time: 0 });
+    await rig.clock.advance(2_000);
+    expect(sentAt(rig, 2_000)).toEqual({ 0: painted({ x: -0.9, y: 0.4 }, 2), 1: painted({ x: 0.8, y: -0.6 }, 2) });
+  });
+
+  test("a new version carries on from the same moment, and a shader can take over", async () => {
+    const rig = createSpatialRig();
+    await rig.engine.start(rig.session, settings(MIXED_AREA, { shader: EMBERS }));
+    await rig.clock.advance(1_000);
+    const dim = { ...EMBERS, base: { ...EMBERS.base, level: 0.02 } };
+    expect(await rig.engine.start(rig.session, settings(MIXED_AREA, { shader: dim }))).toMatchObject({ shader: dim, time: 1 });
+    await rig.engine.start(rig.session, settings(MIXED_AREA, { shader: "plasma" }));
+    await rig.clock.advance(20);
+    expect(sentAt(rig, 1_020)[0]).toEqual(levels("plasma", { x: -0.9, y: 0.4 }, 1.02));
+    expect(rig.log.filter((line) => line.startsWith("start"))).toHaveLength(1);
+  });
+
+  // A saved one can be a file that somebody edited by hand.
+  test.each<[string, SpatialSettings["shader"], string]>([
+    ["that would flash", STROBE, "“Strobe” flashes"],
+    ["that would flash, from the file", "strobe", "“Strobe” flashes"],
+    ["nobody saved", "sunset", "no pattern matches sunset"],
+  ])("one %s is refused, and what runs goes on", async (_name, shader, message) => {
+    const rig = createSpatialRig({ recipes: [EMBERS, STROBE] });
+    await rig.engine.start(rig.session, settings(MIXED_AREA));
+    await expect(rig.engine.start(rig.session, settings(MIXED_AREA, { shader }))).rejects.toThrow(message);
+    await expect(rig.engine.start(rig.session, settings("room-kitchen", { shader }))).rejects.toThrow(message);
+    expect(rig.engine.status()).toMatchObject({ shader: "wave", stageId: MIXED_AREA });
+    expect(rig.writes).toEqual([]);
+  });
+
+  test("a damaged list of recipes does not keep a built-in shader from running", async () => {
+    const rig = createSpatialRig();
+    rig.patterns.list = () => Promise.reject(new Error("patterns.json is damaged"));
+    expect(await rig.engine.start(rig.session, settings(MIXED_AREA))).toMatchObject({ shader: "wave" });
+  });
+});
+
 describe("floorplan positions", () => {
   test("are stored dot by dot, and a reset forgets that room's alone", async () => {
     const rig = createSpatialRig();
@@ -252,8 +300,8 @@ describe("floorplan positions", () => {
   });
 });
 
-function follow(rig: SpatialRig): Array<SpatialShader | null> {
-  const seen: Array<SpatialShader | null> = [];
+function follow(rig: SpatialRig): Array<Pattern | null> {
+  const seen: Array<Pattern | null> = [];
   rig.engine.onChange(() => seen.push(rig.engine.status()?.shader ?? null));
   return seen;
 }

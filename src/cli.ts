@@ -518,7 +518,7 @@ export function productionDeps(
   configDir = defaultConfigDir(),
 ): CliDeps {
   const path = credentialsPath(configDir);
-  const lamps = openLamps();
+  const lamps = openLamps(configDir);
   const control = openControl(session, lamps, configDir);
   /** A signal only ends what moves the lamps. The command is still waiting for that, so it reports the end and exits by itself. */
   const endMotionOnSignal = (): void => {

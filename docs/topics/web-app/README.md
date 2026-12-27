@@ -113,6 +113,7 @@ Each state says what is going on in words, not only with a color.
 | A colored swatch on a scene card and no 3D render | The render failed or Blender is not installed |
 | `, not answering` after a lamp's name | The bridge cannot reach that lamp |
 | A pill at the top with a name and Stop | An effect or a pattern runs in a room that is not on screen |
+| A pill with 🤖, a name and Show | An agent sent a [pattern](../light-patterns/README.md#patterns-from-an-agent). No lamp has changed |
 | A short message in the corner | A write failed, or the bridge took it with a warning |
 | `Applied` and a Space, with an **Undo** button | The whole house changed. **Undo** [puts it back](../spaces/README.md#put-it-back) |
 
@@ -124,4 +125,4 @@ _Table 4. States. A failed write leaves the page showing what the bridge last sa
 
 Some choices belong to one browser, so your phone and your laptop can differ: the theme, the selected room, pinned scenes, the picker style, the last pattern settings and how a room was before you turned it off. They are in the browser's local storage under names that start with `better-hue-lights-`.
 
-Spaces and lamp positions are on the server, so every device shares them. The [test plan](test-plan.md) links these rules to tests.
+Spaces, lamp positions and saved patterns are on the server, so every device shares them. The [test plan](test-plan.md) links these rules to tests.

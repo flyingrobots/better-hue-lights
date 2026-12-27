@@ -8,7 +8,9 @@ import { createSpaceUndo } from "../src/space-undo.ts";
 import { handleApi as handle, type WebApiDeps } from "../src/web-api.ts";
 import { runUntil } from "./support/clock.ts";
 import { idleLamps } from "./support/idle-lamps.ts";
+import type { PatternRecipe } from "../src/spatial-recipes.ts";
 import { createSpatialRig, MIXED_AREA, type BridgeOptions } from "./support/spatial-bridge.ts";
+import { draftOf, EMBERS, memoryPatterns, STROBE } from "./support/recipes.ts";
 
 const house: House = {
   homeGroupedLightId: "group-home",
@@ -532,6 +534,71 @@ describe("entertainment API", () => {
   });
 });
 
+describe("pattern recipes API", () => {
+  const names = (patterns: PatternRecipe[]): string[] => patterns.map(({ name }) => name);
+
+  test("saves a recipe, lists it, and deletes it", async () => {
+    const api = spatialApi();
+    expect(await api.read("GET", "/api/patterns")).toEqual({ patterns: [] });
+    const { ok, pattern, patterns } = await api.read("POST", "/api/patterns", draftOf(EMBERS));
+    expect([ok, pattern, patterns]).toEqual([true, { ...EMBERS, id: expect.any(String) }, [pattern]]);
+    expect(await api.read("GET", "/api/patterns")).toEqual({ patterns: [pattern] });
+    expect(await api.read("DELETE", `/api/patterns/${pattern.id}`)).toEqual({ ok: true, pattern, patterns: [] });
+    expect((await api.call("DELETE", `/api/patterns/${pattern.id}`)).status).toBe(400);
+  });
+
+  test("a saved recipe with the same id is replaced", async () => {
+    const api = spatialApi({ recipes: [EMBERS] });
+    expect(names((await api.read("POST", "/api/patterns", { ...EMBERS, name: "Dim embers" })).patterns)).toEqual(["Dim embers"]);
+  });
+
+  test("a preview reaches the pages with an id, and changes no lamp and no file", async () => {
+    const api = spatialApi();
+    const { ok, recipe, pages } = await api.read("POST", "/api/patterns/preview", draftOf(EMBERS));
+    expect([ok, recipe, pages]).toEqual([true, { ...EMBERS, id: expect.stringMatching(/./) }, 1]);
+    expect(api.previews).toEqual([recipe]);
+    // One that is sent again to change it stays the same recipe.
+    expect((await api.read("POST", "/api/patterns/preview", recipe)).recipe).toEqual(recipe);
+    expect([api.rig.log, api.rig.owner.spatial.status(), await api.rig.patterns.list()]).toEqual([[], null, []]);
+  });
+
+  test("a preview and a save need no bridge", async () => {
+    const session = (): never => {
+      throw new Error("not paired");
+    };
+    const post = (path: string) => new Request(`http://hue.local${path}`, { method: "POST", body: JSON.stringify(EMBERS) });
+    const deps = { session, lamps: idleLamps(), spaceUndo: createSpaceUndo(), patterns: memoryPatterns() };
+    expect(await (await handleApi(post("/api/patterns/preview"), deps))?.json()).toEqual({ ok: true, recipe: EMBERS, pages: 0 });
+    expect((await handleApi(post("/api/patterns"), deps))?.status).toBe(200);
+  });
+
+  test.each<[string, unknown, string]>([
+    ["that would flash", STROBE, "“Strobe” flashes"],
+    ["without layers", { ...EMBERS, layers: [] }, "layers"],
+    ["with a setting nobody knows", { ...EMBERS, blink: true }, "blink"],
+  ])("a recipe %s is neither shown, saved, nor started", async (_name, recipe, message) => {
+    const api = spatialApi();
+    for (const [path, body] of [["/api/patterns/preview", recipe], ["/api/patterns", recipe], ["/api/spatial/start", { stage: "room-living", shader: recipe }]] as const) {
+      const refused = await api.call("POST", path, body);
+      expect([path, refused.status]).toEqual([path, 400]);
+      if (path !== "/api/spatial/start" || recipe === STROBE) expect((await refused.json()).error).toContain(message);
+    }
+    expect([api.previews, await api.rig.patterns.list(), api.rig.owner.spatial.status(), api.rig.writes]).toEqual([[], [], null, []]);
+  });
+
+  test.each<[string, unknown]>([["by its id", EMBERS.id], ["by its name", "slow embers"], ["as a whole", EMBERS]])("starts a recipe %s, and the house tells every page how to draw it", async (_name, shader) => {
+    const api = spatialApi({ recipes: [EMBERS] });
+    expect((await api.read("POST", "/api/spatial/start", { stage: "room-living", shader })).running).toMatchObject({ stage: "Living room", shader: EMBERS });
+    expect((await api.read("GET", "/api/house")).activeSpatial.shader).toEqual(EMBERS);
+  });
+
+  test("a signal says by its name which recipe keeps it from blinking", async () => {
+    const api = spatialApi();
+    await api.read("POST", "/api/spatial/start", { stage: "room-living", shader: EMBERS });
+    expect((await api.read("POST", "/api/signal", { target: "The lamp-a" })).error).toStartWith("Slow embers is running in Living room");
+  });
+});
+
 describe("spatial API", () => {
   const wave = { stage: "room-living", shader: "wave" };
 
@@ -822,13 +889,15 @@ function spatialApi(options: BridgeOptions = {}, stored: Space[] | null = null) 
   const rig = createSpatialRig(options);
   const spaces = createSpaces({ read: async () => stored, write: async () => undefined });
   const spaceUndo = createSpaceUndo();
+  const previews: PatternRecipe[] = [];
+  const preview = (recipe: PatternRecipe): number => previews.push(recipe);
   async function call(method: string, path: string, body?: unknown): Promise<Response> {
     const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
-    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, lamps: rig.owner, spaces, spaceUndo });
+    const response = await handleApi(new Request(`http://hue.local${path}`, init), { session: () => rig.session, patterns: rig.patterns, preview, lamps: rig.owner, spaces, spaceUndo });
     if (response === null) throw new Error("not an API route");
     return response;
   }
-  return { rig, call, read: async (method: string, path: string, body?: unknown): Promise<any> => (await call(method, path, body)).json() };
+  return { rig, previews, call, read: async (method: string, path: string, body?: unknown): Promise<any> => (await call(method, path, body)).json() };
 }
 
 const AREA = "5d0c1f3a-6b2e-4c47-9a18-3e7f20b4d601";

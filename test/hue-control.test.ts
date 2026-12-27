@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { shareControl, type HueControl } from "../src/hue-control.ts";
 import { messageOf } from "../src/lamp-restore.ts";
 import { runUntil } from "./support/clock.ts";
+import { draftOf, EMBERS, STROBE } from "./support/recipes.ts";
 import { createControlRig, type ControlRig } from "./support/controls.ts";
 import type { BridgeOptions } from "./support/spatial-bridge.ts";
 
@@ -35,6 +36,10 @@ describe.each(["direct", "server"] as const)("the %s way", (kind) => {
     ["applies a space by its id", (c) => c.applySpace("off"), { space: "All off", warnings: [] }],
     ["passes on a warning about a space", (c, rig) => (warn(rig, "group-room-kitchen"), c.applySpace("Evening")), { space: "Evening", warnings: ["group-room-kitchen may not have followed"] }],
     ["starts a pattern in a room by its name", (c) => c.startPattern({ stage: "living", ...wave }), { stageId: "room-living", stage: "Living room", kind: "room", mode: "writes", seed: 7, time: 0, lightIds: ["lamp-a", "lamp-b", "lamp-c"], ...wave }],
+    ["starts a saved recipe by its name", async (c) => (await c.savePattern(EMBERS), c.startPattern({ stage: "living", ...wave, shader: "slow embers" })), { stageId: "room-living", ...wave, shader: EMBERS }],
+    ["saves a recipe and lists it", async (c) => [await c.savePattern(EMBERS), await c.patterns()], [EMBERS, [{ ...EMBERS }]]],
+    ["saves a new recipe under an id of its own", (c) => c.savePattern(draftOf(EMBERS)), { ...EMBERS, id: expect.any(String) }],
+    ["deletes a recipe and says what it was", async (c) => (await c.savePattern(EMBERS), [await c.deletePattern(EMBERS.id), await c.patterns()]), [EMBERS, []]],
     ["stops a pattern", async (c) => (await c.startPattern({ stage: "room-living", ...wave }), c.stopPattern()), { status: "stopped", warnings: [] }],
     ["signals", (c) => c.signal({ target: "the lamp-a", color: "green", pulses: 1 }), lamp],
     ["signals in any color", (c) => c.signal({ target: "lamp-a", color: { x: 0.3, y: 0.3 }, style: "pulse" }), lamp],
@@ -52,6 +57,18 @@ describe.each(["direct", "server"] as const)("the %s way", (kind) => {
   ])("says that the name for %s is unknown, and changes nothing", async (_name, work, error) => {
     const { lamps } = createControlRig("direct");
     expect(await outcome(kind, work)).toEqual({ error, lamps, effect: null, pattern: null });
+  });
+
+  test.each<[string, (control: HueControl) => Promise<unknown>, string]>([
+    ["shown", (c) => c.previewPattern(STROBE), "“Strobe” flashes"],
+    ["saved", (c) => c.savePattern(STROBE), "“Strobe” flashes"],
+    ["started", (c) => c.startPattern({ stage: "living", ...wave, shader: STROBE }), "“Strobe” flashes"],
+  ])("a recipe that would flash is not %s", async (_name, work, error) => {
+    expect(await outcome(kind, work)).toMatchObject({ error: expect.stringContaining(error), pattern: null });
+  });
+
+  test("deletes a recipe by its id only", async () => {
+    expect(await outcome(kind, async (c) => (await c.savePattern(EMBERS), c.deletePattern("no/such")))).toMatchObject({ error: "no saved pattern has that id" });
   });
 
   test("shows the house with what is running in it, also when a sentence asks", async () => {
@@ -77,6 +94,18 @@ test.each<[string, (control: HueControl) => Promise<unknown>]>([
   ["a sentence it cannot read", (c) => c.run("sing")],
 ])("both ways leave the same house after %s", async (_name, work) => {
   expect(await outcome("server", work)).toEqual(await outcome("direct", work));
+});
+
+describe("a preview", () => {
+  test("goes to the pages of the web server, and no lamp changes", async () => {
+    const rig = createControlRig("server");
+    expect(await rig.control.previewPattern(EMBERS)).toEqual({ recipe: EMBERS, pages: 2 });
+    expect([rig.shown, rig.log]).toEqual([[EMBERS], []]);
+  });
+
+  test("says that there is no page when there is no web server", async () => {
+    await expect(createControlRig("direct").control.previewPattern(EMBERS)).rejects.toThrow("the web server is not running");
+  });
 });
 
 describe("sharing the lamps with a web server", () => {
@@ -121,12 +150,16 @@ describe("sharing the lamps with a web server", () => {
     expect([own.owner.effects.status(), own.lamps, server.asked.length > 0]).toEqual([null, before, true]);
   });
 
-  test("a question ends nothing", async () => {
+  test("a question ends nothing, and neither does work on recipes", async () => {
     const { own, control, setUp } = pair();
     await control.startEffect("Kitchen", "ember");
     setUp(true);
     await control.house();
     await control.spaces();
+    await control.previewPattern(EMBERS);
+    await control.savePattern(EMBERS);
+    await control.patterns();
+    await control.deletePattern(EMBERS.id);
     expect(own.owner.effects.status()?.room).toBe("Kitchen");
   });
 

@@ -1,19 +1,17 @@
 /**
  * Light patterns that move across a room. Each one is a function of a place, a time, and a seed, with no memory, so the
- * server and the page draw the same picture. This file imports nothing, because the page bundles it too.
+ * server and the page draw the same picture. This file imports nothing but types, because the page bundles it too.
  */
+import type { Point, Rgb } from "./generated/recipe.types.ts";
+
+export type { Point, Rgb };
+
 export const SPATIAL_SHADERS = ["wave", "plasma", "storm", "aurora_spatial"] as const;
 export type SpatialShader = (typeof SPATIAL_SHADERS)[number];
 
 export const MIN_SPEED = 0.25;
 /** Storm counts on this limit to stay at three flashes a second or fewer. */
 export const MAX_SPEED = 2;
-
-/** From -1 to 1 on both axes: x from left to right, y from the back of the room to the front. */
-export type Point = { x: number; y: number };
-
-/** From 0 to 1. The mix sets the hue, and the largest of the three is the brightness. */
-export type Rgb = { r: number; g: number; b: number };
 
 export type ShaderLook = { intensity: number; seed: number };
 
@@ -40,6 +38,10 @@ const STRIKE_SLOT = 3;
 const STRIKE_CHANCE = 0.8;
 const STRIKE_FADE = 0.2;
 const STRIKE_REACH = 0.6;
+
+export function isShader(text: string): text is SpatialShader {
+  return SPATIAL_SHADERS.some((shader) => shader === text);
+}
 
 export function timeAt(clock: ShaderClock, now: number): number {
   return clock.time + ((now - clock.at) / 1000) * clock.speed;
@@ -109,12 +111,12 @@ function aurora({ x }: Point, time: number): Rgb {
 }
 
 /** A sine from 0 to 1. */
-function swing(phase: number): number {
+export function swing(phase: number): number {
   return 0.5 + 0.5 * Math.sin(phase);
 }
 
 /** Runs once through the colors, and back to the first, as `at` goes from 0 to 1. */
-function gradient(colors: readonly Rgb[], at: number): Rgb {
+export function gradient(colors: readonly Rgb[], at: number): Rgb {
   const place = (at - Math.floor(at)) * colors.length;
   const index = Math.floor(place) % colors.length;
   return mix(colors[index] ?? BLUE, colors[(index + 1) % colors.length] ?? BLUE, place - Math.floor(place));
@@ -125,12 +127,12 @@ function mix(from: Rgb, to: Rgb, share: number): Rgb {
   return { r: blend(from.r, to.r), g: blend(from.g, to.g), b: blend(from.b, to.b) };
 }
 
-function scale({ r, g, b }: Rgb, by: number): Rgb {
+export function scale({ r, g, b }: Rgb, by: number): Rgb {
   return { r: r * by, g: g * by, b: b * by };
 }
 
 /** From 0 up to 1, and always the same for the same three whole numbers. */
-function random(seed: number, slot: number, salt: number): number {
+export function random(seed: number, slot: number, salt: number): number {
   let hash = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(slot + 1, 0xc2b2ae35) ^ Math.imul(salt + 1, 0x27d4eb2f);
   hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
   hash = Math.imul(hash ^ (hash >>> 12), 0x297a2d39);

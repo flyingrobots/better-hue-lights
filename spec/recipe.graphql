@@ -1,0 +1,108 @@
+# The one description of a light pattern recipe. `bun run contracts:generate` turns it into the TypeScript types and the
+# Zod schemas in src/generated. An agent reads the descriptions below when it writes a recipe, so they say what each
+# number does to the light.
+
+"A number from `min` to `max`, both allowed. Every Float needs one."
+directive @range(min: Float!, max: Float!) on FIELD_DEFINITION
+
+"How many entries a list has. Every list needs one."
+directive @length(min: Int!, max: Int!) on FIELD_DEFINITION
+
+"An ECMAScript regular expression with the u flag. Every String needs one."
+directive @pattern(source: String!) on FIELD_DEFINITION
+
+"The type that arrives from outside. A draft is the same type under another name, where one field can be left out."
+directive @contract(draft: String!, optional: String!) on OBJECT
+
+"Linear light from 0 to 1. The largest of the three is the brightness."
+type Rgb {
+  r: Float! @range(min: 0, max: 1)
+  g: Float! @range(min: 0, max: 1)
+  b: Float! @range(min: 0, max: 1)
+}
+
+"A place in the room. x goes from -1 at the left to 1 at the right, and y from -1 at the back to 1 at the front."
+type Point {
+  x: Float! @range(min: -1, max: 1)
+  y: Float! @range(min: -1, max: 1)
+}
+
+"The light under the layers. It never moves."
+type Base {
+  r: Float! @range(min: 0, max: 1)
+  g: Float! @range(min: 0, max: 1)
+  b: Float! @range(min: 0, max: 1)
+  "How bright the base is"
+  level: Float! @range(min: 0, max: 1)
+}
+
+enum DriftKind { drift }
+enum RadialKind { radial }
+enum EmbersKind { embers }
+enum BreatheKind { breathe }
+
+"Bands of color that cross the room"
+type DriftLayer {
+  kind: DriftKind!
+  "The light passes through these in turn, then back to the first. Black gives dark gaps."
+  colors: [Rgb!]! @length(min: 2, max: 4)
+  "Where it moves to: 0 is right, 90 is the front of the room, 180 is left, and 270 is the back"
+  angleDeg: Float! @range(min: -360, max: 360)
+  "The distance over which all the colors pass once. 2 is as wide as the room."
+  wavelength: Float! @range(min: 0.5, max: 6)
+  "How far it moves in a second. The room is 2 across. 0.1 is slow, and 0.5 crosses the room in four seconds."
+  speed: Float! @range(min: 0.05, max: 1.5)
+  "How much of this layer is added to the light"
+  weight: Float! @range(min: 0, max: 1)
+}
+
+"Rings of color that grow from a center"
+type RadialLayer {
+  kind: RadialKind!
+  "The light passes through these in turn, then back to the first. Black gives dark gaps."
+  colors: [Rgb!]! @length(min: 2, max: 4)
+  center: Point!
+  "How far a ring grows in a second. The room is 2 across. 0.1 is slow, and 0.5 crosses the room in four seconds."
+  speed: Float! @range(min: 0.05, max: 1.5)
+  "How much of this layer is added to the light"
+  weight: Float! @range(min: 0, max: 1)
+}
+
+"Soft spots that glow for four seconds, drift a little, and go out"
+type EmbersLayer {
+  kind: EmbersKind!
+  color: Rgb!
+  "Where they drift to: 0 is right, 90 is the front of the room, 180 is left, and 270 is the back"
+  angleDeg: Float! @range(min: -360, max: 360)
+  "How many are born in a second"
+  rate: Float! @range(min: 0.1, max: 1.5)
+  "How far one ember's light reaches. The room is 2 across."
+  size: Float! @range(min: 0.15, max: 1)
+  "How much of this layer is added to the light"
+  weight: Float! @range(min: 0, max: 1)
+}
+
+"The whole room at once, slowly up and down"
+type BreatheLayer {
+  kind: BreatheKind!
+  color: Rgb!
+  "The time of one breath in seconds"
+  periodSec: Float! @range(min: 2, max: 20)
+  "How much of this layer is added to the light"
+  weight: Float! @range(min: 0, max: 1)
+}
+
+union RecipeLayer = DriftLayer | RadialLayer | EmbersLayer | BreatheLayer
+
+"A light pattern as data: a base color with up to three moving layers"
+type PatternRecipe @contract(draft: "RecipeDraft", optional: "id") {
+  "Leave it out for a new recipe. With the id of a saved recipe, or of a preview, it replaces that one."
+  id: String! @pattern(source: "^[A-Za-z0-9-]{1,64}$")
+  "Short, as a person would call it. At most 40 characters."
+  name: String! @pattern(source: "^(?=.*\\S).{1,40}$")
+  "One sentence about how it looks. At most 120 characters."
+  detail: String @pattern(source: "^.{0,120}$")
+  base: Base!
+  "Added on top of the base"
+  layers: [RecipeLayer!]! @length(min: 1, max: 3)
+}

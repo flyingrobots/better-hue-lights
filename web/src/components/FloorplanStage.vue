@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { evaluateShader, MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS, timeAt, type Point, type ShaderClock, type SpatialShader } from "../../../src/spatial-shaders";
+import { evaluatePattern, type Pattern } from "../../../src/spatial-recipes";
+import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS, timeAt, type Point, type ShaderClock } from "../../../src/spatial-shaders";
 import { fetchStages, resetPositions, savePositions, type RunningPattern, type SpatialSettings, type Stage, type StagePoint } from "@/lib/api";
-import { dotStyle, MIN_INTENSITY, nudged, parsePatternChoice, pointAt, rgbBytes, secondsPerLamp, SHADER_NAMES } from "@/lib/floorplan";
+import { describePattern, dotStyle, findPattern, MIN_INTENSITY, nudged, parsePatternChoice, patternId, pointAt, rgbBytes, secondsPerLamp } from "@/lib/floorplan";
+import { sameRecipe, type PatternList } from "@/lib/pattern-list";
 
 const props = defineProps<{
   /** The pattern on the lamps now, which any page may have started. */
   running: RunningPattern | null;
+  /** The saved recipes, and the one an agent is showing. */
+  list: PatternList;
   /** The lamps are busy with another change. */
   disabled: boolean;
 }>();
@@ -30,6 +34,7 @@ const STAGE_GROUPS = [
   { kind: "zone", title: "Zones" },
 ] as const;
 
+const { patterns, preview, unsaved, saving } = props.list;
 const stages = ref<Stage[]>([]);
 const loading = ref(true);
 const choice = ref(readChoice());
@@ -47,6 +52,21 @@ const stage = computed(() => stages.value.find((candidate) => candidate.id === c
 const groups = computed(() => STAGE_GROUPS.map((group) => ({ ...group, stages: stages.value.filter(({ kind }) => kind === group.kind) })).filter((group) => group.stages.length > 0));
 const points = computed(() => (stage.value?.points ?? []).map((point): StagePoint => ({ ...point, ...moves.value[point.id] })));
 const runsHere = computed(() => props.running !== null && props.running.stageId === stage.value?.id);
+/** The preview, while the lamps here do something else. */
+const previewing = computed(() => (runsHere.value && sameRecipe(props.running?.shader, preview.value) ? null : preview.value));
+const chosen = computed(() => findPattern(choice.value.shader, patterns.value, props.running?.shader ?? null));
+/** What the canvas shows and what Start starts. */
+const shown = computed<Pattern>(() => previewing.value ?? (runsHere.value && props.running !== null ? props.running.shader : chosen.value));
+/** The canvas shows the lamps, and not a preview. */
+const live = computed(() => (runsHere.value && previewing.value === null ? props.running : null));
+const cards = computed<Pattern[]>(() => [...SPATIAL_SHADERS, ...patterns.value]);
+/** The recipe whose delete button has been pressed once. */
+const deleting = ref<string | null>(null);
+const canvasNote = computed(() => {
+  if (live.value !== null) return "what is on the lamps now";
+  if (previewing.value === null) return "a preview, and the lamps do not change until you press Start";
+  return `a preview of ${previewing.value.name}, and the lamps have not changed`;
+});
 const answering = computed(() => points.value.filter((point) => point.reachable !== false).length);
 const silent = computed(() => points.value.length - answering.value);
 
@@ -71,7 +91,7 @@ watch(() => props.running, (running, before) => {
   if (running === null) return;
   const opened = before === undefined || before === null;
   if (!opened && running.stageId !== stage.value?.id) return;
-  choice.value = { stageId: running.stageId, shader: running.shader, speed: running.speed, intensity: Math.max(MIN_INTENSITY, running.intensity) };
+  choice.value = { stageId: running.stageId, shader: patternId(running.shader), speed: running.speed, intensity: Math.max(MIN_INTENSITY, running.intensity) };
 }, { immediate: true });
 
 async function load(): Promise<void> {
@@ -90,9 +110,24 @@ function pickStage(event: Event): void {
   choice.value = { ...choice.value, stageId: event.target.value };
 }
 
-function pickShader(shader: SpatialShader): void {
-  choice.value = { ...choice.value, shader };
-  retune();
+function pick(pattern: Pattern): void {
+  props.list.dismiss();
+  choice.value = { ...choice.value, shader: patternId(pattern) };
+  if (runsHere.value) start(pattern);
+}
+
+async function savePreview(): Promise<void> {
+  const recipe = preview.value;
+  if (recipe !== null && (await props.list.savePreview())) choice.value = { ...choice.value, shader: recipe.id };
+}
+
+function remove(id: string): void {
+  if (deleting.value !== id) {
+    deleting.value = id;
+    return;
+  }
+  deleting.value = null;
+  void props.list.remove(id);
 }
 
 function slide(field: "speed" | "intensity", event: Event): void {
@@ -105,14 +140,14 @@ function slide(field: "speed" | "intensity", event: Event): void {
   choice.value = { ...choice.value, [field]: value };
 }
 
-/** A running pattern takes new settings right away. */
+/** A running pattern takes new settings right away, unless the canvas shows something else. */
 function retune(): void {
-  if (runsHere.value) start();
+  if (live.value !== null) start(live.value.shader);
 }
 
-function start(): void {
+function start(shader: Pattern): void {
   if (stage.value === null) return;
-  const { shader, speed, intensity } = choice.value;
+  const { speed, intensity } = choice.value;
   emit("start", { stage: stage.value.id, shader, speed, intensity });
 }
 
@@ -184,22 +219,23 @@ function keepStage(next: Stage): void {
 function draw(): void {
   const context = canvas.value?.getContext("2d") ?? null;
   if (context === null) return;
-  const live = runsHere.value ? props.running : null;
-  const { shader, speed, intensity } = live ?? choice.value;
-  const look = { intensity, seed: live?.seed ?? PREVIEW_SEED };
-  const time = timeAt(live === null ? { ...previewClock, speed } : live, performance.now());
+  const running = live.value;
+  const pattern = shown.value;
+  const { speed, intensity } = running ?? choice.value;
+  const look = { intensity, seed: running?.seed ?? PREVIEW_SEED };
+  const time = timeAt(running ?? { ...previewClock, speed }, performance.now());
   const field = context.createImageData(FIELD.width, FIELD.height);
   for (let row = 0; row < FIELD.height; row += 1) {
     for (let column = 0; column < FIELD.width; column += 1) {
       const at = { x: (column / (FIELD.width - 1)) * 2 - 1, y: 1 - (row / (FIELD.height - 1)) * 2 };
-      field.data.set([...rgbBytes(evaluateShader(shader, at, time, look)), 255], (row * FIELD.width + column) * 4);
+      field.data.set([...rgbBytes(evaluatePattern(pattern, at, time, look)), 255], (row * FIELD.width + column) * 4);
     }
   }
   context.putImageData(field, 0, 0);
   const dots = room.value?.querySelectorAll<HTMLElement>(".floor-dot") ?? [];
   dots.forEach((dot, index) => {
     const point = points.value[index];
-    if (point !== undefined) dot.style.setProperty("--lamp", `rgb(${rgbBytes(evaluateShader(shader, point, time, look)).join(" ")})`);
+    if (point !== undefined) dot.style.setProperty("--lamp", `rgb(${rgbBytes(evaluatePattern(pattern, point, time, look)).join(" ")})`);
   });
 }
 
@@ -217,12 +253,13 @@ function followMotion(): void {
 }
 
 // Without motion the picture changes only when something else does.
-watch([points, choice, () => props.running], () => {
+watch([points, choice, shown, () => props.running], () => {
   if (stillPicture.matches) draw();
 }, { flush: "post" });
 
 onMounted(() => {
   void load();
+  void props.list.load();
   stillPicture.addEventListener("change", followMotion);
   followMotion();
 });
@@ -272,15 +309,44 @@ onBeforeUnmount(() => {
           <span class="floor-dot-name">{{ point.name }}</span>
         </button>
       </div>
-      <p class="floor-note">Drag each lamp to where it is in the room. The canvas shows {{ runsHere ? "what is on the lamps now" : "a preview, and the lamps do not change until you press Start" }}.</p>
+      <div v-if="preview !== null" class="pattern-preview" role="group" :aria-label="`Preview of ${preview.name}`">
+        <div role="status">
+          <strong><span role="img" aria-label="From an agent">🤖</span> {{ preview.name }}</strong>
+          <span>{{ describePattern(preview).detail }}</span>
+          <span>An agent made this. It keeps to three flashes a second at most{{ previewing === null ? ", and it is on the lamps now" : "" }}.</span>
+        </div>
+        <div class="pattern-preview-actions">
+          <button v-if="previewing !== null" type="button" class="scene-apply" :disabled="disabled || stage === null" @click="start(preview)">Start</button>
+          <button v-if="unsaved" type="button" class="secondary" :disabled="saving" @click="savePreview">Save</button>
+          <button type="button" class="ghost" @click="list.dismiss">Dismiss</button>
+        </div>
+      </div>
+      <p class="floor-note">Drag each lamp to where it is in the room. The canvas shows {{ canvasNote }}.</p>
     </div>
 
     <div class="floor-controls">
       <div class="floor-shaders" role="group" aria-label="Pattern">
-        <button v-for="shader in SPATIAL_SHADERS" :key="shader" type="button" :aria-pressed="choice.shader === shader" @click="pickShader(shader)">
-          <strong>{{ SHADER_NAMES[shader].name }}</strong>
-          <span>{{ SHADER_NAMES[shader].detail }}</span>
-        </button>
+        <div v-for="pattern in cards" :key="patternId(pattern)" class="floor-shader">
+          <button type="button" class="floor-shader-pick" :aria-pressed="previewing === null && patternId(shown) === patternId(pattern)" @click="pick(pattern)">
+            <strong><span v-if="typeof pattern !== 'string'" role="img" aria-label="Made by an agent">🤖 </span>{{ describePattern(pattern).name }}</strong>
+            <span>{{ describePattern(pattern).detail }}</span>
+          </button>
+          <button
+            v-if="typeof pattern !== 'string'"
+            type="button"
+            class="floor-shader-delete"
+            :class="{ 'is-asking': deleting === pattern.id }"
+            :disabled="saving"
+            :aria-label="deleting === pattern.id ? `Tap again to delete ${pattern.name}` : `Delete ${pattern.name}`"
+            @click="remove(pattern.id)"
+            @blur="deleting = null"
+          >
+            <template v-if="deleting === pattern.id">Tap again to delete</template>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />
+            </svg>
+          </button>
+        </div>
       </div>
       <label class="meter">
         <span class="meter-label"><span>Speed</span><span class="nums">{{ choice.speed.toFixed(2) }}×</span></span>
@@ -313,11 +379,11 @@ onBeforeUnmount(() => {
         />
       </label>
       <button v-if="runsHere" type="button" class="secondary floor-run" :disabled="disabled" @click="emit('stop')">Stop</button>
-      <button v-else type="button" class="scene-apply floor-run" :disabled="disabled || stage === null" @click="start">Start in {{ stage?.name ?? "this room" }}</button>
+      <button v-else type="button" class="scene-apply floor-run" :disabled="disabled || stage === null" @click="start(shown)">Start in {{ stage?.name ?? "this room" }}</button>
       <div v-if="stage !== null" class="floor-note">
         <p v-if="stage.mode === 'stream'">Streams to these lamps 50 times a second.</p>
         <p v-else>No entertainment area has exactly these lamps, so they take turns and each one changes about every {{ secondsPerLamp(Math.max(1, answering)).toFixed(1) }} s.</p>
-        <p v-if="choice.shader === 'storm'">Storm flashes, up to three times a second.</p>
+        <p v-if="shown === 'storm'">Storm flashes, up to three times a second.</p>
         <p v-if="silent > 0">{{ silent === 1 ? "1 lamp here is" : `${silent} lamps here are` }} not answering.</p>
         <p>Stop puts the lamps back to how they were.</p>
       </div>

@@ -4,19 +4,24 @@ import type { RoomSet, ScenePlayed } from "./control.ts";
 import type { StartedEffect } from "./effect-engine.ts";
 import { joinStops, type MotionStop } from "./lamp-restore.ts";
 import type { Signalled, SignalRequest } from "./signal.ts";
+import { recipeSchema, type RecipeDraft } from "./recipe-schema.ts";
 import type { Space } from "./space-mode.ts";
 import type { SpatialSettings, SpatialStatus } from "./spatial-engine.ts";
-import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS } from "./spatial-shaders.ts";
+import type { PatternRecipe } from "./spatial-recipes.ts";
+import { MAX_SPEED, MIN_SPEED } from "./spatial-shaders.ts";
 
 export const patternSchema = z.object({
   /** An entertainment area, a room, or a zone. */
   stage: z.string().trim().min(1),
-  shader: z.enum(SPATIAL_SHADERS),
+  /** A built-in shader, the id or the name of a saved recipe, or a whole recipe. */
+  shader: z.union([z.string().trim().min(1).max(64), recipeSchema]),
   speed: z.number().min(MIN_SPEED).max(MAX_SPEED).default(1),
   intensity: z.number().min(0).max(1).default(1),
 });
 
 export type SpaceSummary = Pick<Space, "id" | "title" | "detail">;
+/** `pages` is how many open pages got the recipe. */
+export type PatternPreviewed = { recipe: PatternRecipe; pages: number };
 export type SpaceApplied = { space: string; warnings: string[] };
 
 /** What an agent or a script can ask of the lights. Rooms, scenes, spaces and stages go by name or by id. */
@@ -33,6 +38,13 @@ export type HueControl = {
   applySpace: (space: string) => Promise<SpaceApplied>;
   startPattern: (settings: SpatialSettings) => Promise<SpatialStatus>;
   stopPattern: () => Promise<MotionStop>;
+  /** The saved recipes. The built-in patterns are not among them. */
+  patterns: () => Promise<PatternRecipe[]>;
+  /** Shows a recipe on the open pages. No lamp changes. */
+  previewPattern: (draft: RecipeDraft) => Promise<PatternPreviewed>;
+  savePattern: (draft: RecipeDraft) => Promise<PatternRecipe>;
+  /** Takes an id only, because a name that is nearly right must not delete the wrong one. */
+  deletePattern: (id: string) => Promise<PatternRecipe>;
   signal: (request: SignalRequest) => Promise<Signalled>;
 };
 
@@ -68,6 +80,11 @@ export function shareControl({ findServer, direct, endOwn }: SharedPorts): HueCo
   return {
     house: async () => (await ask()).house(),
     spaces: async () => (await ask()).spaces(),
+    patterns: async () => (await ask()).patterns(),
+    // These three move no lamp, so whatever this process moves can go on.
+    previewPattern: async (draft) => (await ask()).previewPattern(draft),
+    savePattern: async (draft) => (await ask()).savePattern(draft),
+    deletePattern: async (id) => (await ask()).deletePattern(id),
     setRoom: (...args) => change((control) => control.setRoom(...args)),
     recallScene: (...args) => change((control) => control.recallScene(...args)),
     startEffect: (...args) => change((control) => control.startEffect(...args)),

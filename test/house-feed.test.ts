@@ -4,6 +4,7 @@ import { createHouseFeed } from "../src/house-feed.ts";
 import { applyHouseEvents } from "../src/house-events.ts";
 import type { BridgeEvent, BridgeEventHandlers } from "../src/hue-events.ts";
 import { createClock } from "./support/clock.ts";
+import { EMBERS } from "./support/recipes.ts";
 
 const lamp: HouseLight = { id: "light-a", name: "Counter", roomName: "Kitchen", on: true, brightness: 70, color: false, xy: null, mirek: null, mirekMin: null, mirekMax: null, dimmable: true, capabilities: "dimmable", gamut: null, gamutType: null, effects: [], reachable: true };
 const start: House = {
@@ -135,6 +136,20 @@ describe("house feed", () => {
     rig.feed.sendSpatial(null);
     await rig.clock.advance(0);
     expect(browser.messages()).toEqual([{ event: "spatial", data: { activeSpatial } }, { event: "spatial", data: { activeSpatial: null } }]);
+  });
+
+  test("shows a recipe to every browser that has its house, and counts them", async () => {
+    const rig = createRig();
+    const browsers = [rig.browse(), rig.browse()];
+    expect(rig.feed.sendPreview(EMBERS)).toBe(0);
+    await rig.clock.advance(0);
+    for (const browser of browsers) browser.clear();
+    expect(rig.feed.sendPreview(EMBERS)).toBe(2);
+    rig.feed.sendPatterns([EMBERS]);
+    await rig.clock.advance(0);
+    for (const browser of browsers) expect(browser.messages()).toEqual([{ event: "pattern_preview", data: { recipe: EMBERS } }, { event: "patterns", data: { patterns: [EMBERS] } }]);
+    await browsers[0]!.close();
+    expect(rig.feed.sendPreview(EMBERS)).toBe(1);
   });
 
   // Oracle: with the signal hidden, nothing has changed, so there is nothing to send.

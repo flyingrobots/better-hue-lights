@@ -1,0 +1,20 @@
+[package]
+name = "recipe-contract"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+description = "Generates the TypeScript types and the Zod schemas of a light pattern recipe"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+bumpalo = "3"
+serde_json = "1"
+wesley-core = { version = "=0.4.0-alpha.2", default-features = false }
+wesley-ir = "=0.4.0-alpha.2"
+wesley-typescript-syntax = "=0.1.0-alpha.1"
+wesley-zod = { git = "https://github.com/flyingrobots/wesley-zod", rev = "14b905fab9e78af62a814a80e34998e8816b0c7e" }
+
+[profile.dev]
+debug = 0
+incremental = false

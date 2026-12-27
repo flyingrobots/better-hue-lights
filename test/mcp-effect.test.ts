@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Client, type CallToolResult } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { createControlRig } from "./support/controls.ts";
+import { draftOf, EMBERS, STROBE } from "./support/recipes.ts";
 
 /** The MCP server as a program of its own. `serverUrl` is where it looks for the web server. */
 async function connect(serverUrl = process.env.BETTER_HUE_LIGHTS_URL ?? ""): Promise<{ client: Client; transport: StdioClientTransport }> {
@@ -85,6 +86,24 @@ describe("with a web server running", () => {
     await client.close();
     await server.stop(true);
     expect(rig.lamps["lamp-d"]).toMatchObject({ on: true, brightness: 30 });
+  });
+
+  test.concurrent("an agent can show a recipe, save it, start it by its name, and delete it", async () => {
+    const { rig, server, url } = serve();
+    const { client } = await connect(url);
+    const call = async (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args });
+    const previewed = textOf(await call("preview_pattern", draftOf(EMBERS)));
+    const recipe = rig.shown[0]!;
+    expect([previewed, recipe, rig.log]).toEqual([{ recipe, pages: 2 }, { ...EMBERS, id: expect.any(String) }, []]);
+    expect(textOf(await call("save_pattern", { ...recipe }))).toEqual(recipe);
+    expect(textOf(await call("list_patterns"))).toEqual({ builtIn: ["wave", "plasma", "storm", "aurora_spatial"], saved: [recipe] });
+    expect(textOf(await call("start_pattern", { room: "kitchen", shader: "slow embers" }))).toMatchObject({ stage: "Kitchen", shader: recipe });
+    expect(textOf(await call("delete_pattern", { id: recipe.id }))).toEqual(recipe);
+    expect(textOf(await call("list_patterns"))).toMatchObject({ saved: [] });
+    const refused = await call("preview_pattern", STROBE);
+    expect([refused.isError, JSON.stringify(refused.content)]).toEqual([true, expect.stringContaining("“Strobe” flashes")]);
+    await client.close();
+    await server.stop(true);
   });
 
   test.concurrent("an effect goes on when its agent leaves", async () => {

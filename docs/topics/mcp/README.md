@@ -40,7 +40,7 @@ Restart the agent or reload its servers, then ask it which rooms you have. It sh
 ## Tools
 
 > [!CAUTION]
-> Every tool except `house_snapshot` and `list_spaces` changes real lights at once. If your client can ask before a tool runs, leave that on until you trust the agent.
+> Every tool changes real lights at once, except `house_snapshot`, `list_spaces`, `list_patterns`, `preview_pattern`, `save_pattern` and `delete_pattern`. `delete_pattern` cannot be undone. If your client can ask before a tool runs, leave that on until you trust the agent.
 
 A room or a zone is given by its name or its ID.
 
@@ -53,14 +53,24 @@ A room or a zone is given by its name or its ID.
 | `stop_animation` | None | Stops the effect, puts the lamps back, and returns `warnings` for lamps that did not follow |
 | `list_spaces` | None | Lists the [Spaces](../spaces/README.md) with `id`, `title` and `detail`. Marked read-only |
 | `apply_space` | `space` | Sets the whole house to a Space, by its title or ID |
-| `start_pattern` | `room`, `shader`, `speed?` (0.25 to 2), `intensity?` (0 to 1) | Starts the [pattern](../light-patterns/README.md) `wave`, `plasma`, `storm` or `aurora_spatial`. `room` can also be an entertainment area |
+| `start_pattern` | `room`, `shader`, `speed?` (0.25 to 2), `intensity?` (0 to 1) | Starts the [pattern](../light-patterns/README.md) `wave`, `plasma`, `storm` or `aurora_spatial`, or a saved one by its name or ID. `room` can also be an entertainment area |
 | `stop_pattern` | None | Stops the pattern and puts the lamps back, like `stop_animation` |
+| `preview_pattern` | A [recipe](../light-patterns/README.md#what-a-recipe-can-hold) | Shows a new pattern on every open page. `pages` in the answer is how many |
+| `save_pattern` | A recipe | Saves a pattern, or replaces the one with the same `id` |
+| `list_patterns` | None | Lists the built-in names and the saved recipes. Marked read-only |
+| `delete_pattern` | `id` | Deletes a saved pattern, and answers with what it was |
 | `signal_lamp` | `target`, `color?`, `pulses?` (1 to 4), `style?` | Blinks a lamp or a room, puts it back, then answers. The [signal section](../scenes-and-effects/README.md#signal-with-a-lamp) has the values and the rules |
 | `run_command` | `text` | Runs one [sentence](../cli/README.md#sentences-it-understands) |
 
 _Table 1. The tools. None sets one lamp or a color for good._
 
 `set_room` with neither `on` nor `brightness` changes nothing that you can see.
+
+## Make a pattern from a description
+
+Ask for a pattern in your own words. The agent turns them into a recipe, and `preview_pattern` shows it on the Floorplan. Tell the agent what to change, and it sends the recipe again under the same `id`. Start or save it from the page, or ask the agent to.
+
+The page knows where the front and the back of the room are, but not where your window is, so say it: "the window is at the back". A preview needs the web server, because there is no page without it. Saving works either way.
 
 ## Results and errors
 

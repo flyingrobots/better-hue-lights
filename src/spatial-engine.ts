@@ -5,25 +5,29 @@ import type { EntertainmentArea, HouseLight } from "./house.ts";
 import { fetchChannelLights, fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { JsonFile } from "./json-file.ts";
 import { messageOf, restoreLamps, unique, type MotionStop } from "./lamp-restore.ts";
-import { evaluateShader, timeAt, type Point, type Rgb, type ShaderClock, type SpatialShader } from "./spatial-shaders.ts";
+import { requireSafe, resolveRecipe } from "./pattern-library.ts";
+import { evaluatePattern, patternName, type Pattern, type PatternRecipe } from "./spatial-recipes.ts";
+import { isShader, timeAt, type Point, type Rgb, type ShaderClock } from "./spatial-shaders.ts";
 
 const RESTORE_FADE_MS = 400;
 
 export type SpatialSettings = {
   /** The id of an entertainment area, a room, or a zone. */
   stage: string;
-  shader: SpatialShader;
+  /** A built-in shader, the id or the name of a saved recipe, or a recipe of its own. */
+  shader: string | PatternRecipe;
   speed: number;
   /** From 0, which is black, to 1. */
   intensity: number;
 };
 
-export type SpatialStatus = Omit<SpatialSettings, "stage"> & {
+export type SpatialStatus = Omit<SpatialSettings, "stage" | "shader"> & {
   stageId: string;
   stage: string;
   kind: Stage["kind"];
   mode: Stage["mode"];
-  /** With `time`, all a page needs to draw the same picture. */
+  /** A recipe is here in full. With `seed` and `time` it is all a page needs to draw the same picture. */
+  shader: Pattern;
   seed: number;
   /** The pattern's own time in seconds, now. */
   time: number;
@@ -35,6 +39,8 @@ export type SpatialSession = Pick<HueSession, "credentials" | "request" | "snaps
 export type SpatialPorts = {
   entertainment: Entertainment;
   floorplan: JsonFile<Floorplan>;
+  /** The saved recipes. */
+  recipes: () => Promise<PatternRecipe[]>;
   /** Ends the room effect and the signals, and waits until their lamps are back. */
   endOthers: () => Promise<unknown>;
   now: () => number;
@@ -63,6 +69,7 @@ type Running = {
   session: SpatialSession;
   stage: Stage;
   settings: SpatialSettings;
+  pattern: Pattern;
   seed: number;
   clock: ShaderClock;
   before: HouseLight[];
@@ -92,13 +99,23 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
     return { areas, stages: buildStages(house, areas, channelLights, plan ?? {}) };
   }
 
+  /** Every recipe is checked here, wherever it comes from, because a file can be edited by hand. */
+  async function patternFor(shader: SpatialSettings["shader"]): Promise<Pattern> {
+    if (typeof shader === "string" && isShader(shader)) return shader;
+    const recipe = typeof shader === "string" ? resolveRecipe(shader, await ports.recipes()) : shader;
+    // A slider sends the running recipe again and again, and a check takes long enough to hold up the stream.
+    return JSON.stringify(recipe) === JSON.stringify(running?.pattern) ? recipe : requireSafe(recipe);
+  }
+
   async function begin(session: SpatialSession, settings: SpatialSettings): Promise<SpatialStatus> {
+    const pattern = await patternFor(settings.shader);
     const { stages, areas } = await survey(session);
     const stage = findStage(stages, settings.stage);
     if (running !== null && sameDots(running.stage, stage)) {
       const now = ports.now();
       running.clock = { time: timeAt(running.clock, now), at: now, speed: settings.speed };
       running.settings = settings;
+      running.pattern = pattern;
       running.stage = stage;
       announce();
       return statusOf(running);
@@ -111,7 +128,7 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
     await ports.entertainment.stop();
     const { lights } = await session.refreshLights();
     const run: Running = {
-      session, stage, settings, seed: ports.seed(),
+      session, stage, settings, pattern, seed: ports.seed(),
       clock: { time: 0, at: ports.now(), speed: settings.speed },
       before: lights.filter((light) => stage.lightIds.includes(light.id)),
       end: async () => undefined,
@@ -159,7 +176,7 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
       answering.map((id) => ({ id, color: isColor.has(id) })),
       () => {
         const colors = new Map(colorsOf(run).map((color, index) => [run.stage.points[index]?.id, color]));
-        return { colors: answering.map((id) => colors.get(id) ?? { r: 0, g: 0, b: 0 }), sudden: run.settings.shader === "storm" };
+        return { colors: answering.map((id) => colors.get(id) ?? { r: 0, g: 0, b: 0 }), sudden: run.pattern === "storm" };
       },
       {
         now: ports.now,
@@ -174,9 +191,9 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
     return painter.stop;
   }
 
-  function colorsOf({ stage, settings, clock, seed }: Running): Rgb[] {
+  function colorsOf({ stage, settings, pattern, clock, seed }: Running): Rgb[] {
     const time = timeAt(clock, ports.now());
-    return stage.points.map((point) => evaluateShader(settings.shader, point, time, { intensity: settings.intensity, seed }));
+    return stage.points.map((point) => evaluatePattern(pattern, point, time, { intensity: settings.intensity, seed }));
   }
 
   async function halt(): Promise<MotionStop> {
@@ -191,14 +208,14 @@ export function createSpatialEngine(ports: SpatialPorts): SpatialEngine {
       problems.push(messageOf(error));
     }
     const warnings = unique([...problems, ...(await restoreLamps(run.session, run.before, RESTORE_FADE_MS))]);
-    for (const warning of warnings) ports.log(`after ${run.settings.shader} in ${run.stage.name}: ${warning}`);
+    for (const warning of warnings) ports.log(`after ${patternName(run.pattern)} in ${run.stage.name}: ${warning}`);
     return { status: "stopped", warnings };
   }
 
-  function statusOf({ stage, settings, seed, clock }: Running): SpatialStatus {
+  function statusOf({ stage, settings, pattern, seed, clock }: Running): SpatialStatus {
     return {
       stageId: stage.id, stage: stage.name, kind: stage.kind,
-      shader: settings.shader, speed: settings.speed, intensity: settings.intensity,
+      shader: pattern, speed: settings.speed, intensity: settings.intensity,
       mode: stage.mode, seed, time: timeAt(clock, ports.now()), lightIds: stage.lightIds,
     };
   }

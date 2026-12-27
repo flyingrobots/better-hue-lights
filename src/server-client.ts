@@ -5,8 +5,9 @@ import { roomSet } from "./control.ts";
 import type { StartedEffect } from "./effect-engine.ts";
 import { resolveStage } from "./floorplan.ts";
 import { resolveRoom, resolveScene } from "./house.ts";
-import type { HueControl, SpaceSummary } from "./hue-control.ts";
+import type { HueControl, PatternPreviewed, SpaceSummary } from "./hue-control.ts";
 import { messageOf, type MotionStop } from "./lamp-restore.ts";
+import { recipeSchema } from "./recipe-schema.ts";
 import type { Signalled } from "./signal.ts";
 import { resolveSpace } from "./space-mode.ts";
 import type { SpatialStatus } from "./spatial-engine.ts";
@@ -48,7 +49,7 @@ const patternRunning = z.object({
     stageId: z.string(),
     stage: z.string(),
     kind: z.enum(["area", ...kind.options]),
-    shader: z.enum(SPATIAL_SHADERS),
+    shader: z.union([z.enum(SPATIAL_SHADERS), recipeSchema]),
     speed: z.number(),
     intensity: z.number(),
     mode: z.enum(["stream", "writes"]),
@@ -57,6 +58,10 @@ const patternRunning = z.object({
     lightIds: z.array(z.string()),
   }) satisfies z.ZodType<SpatialStatus>,
 });
+
+const patternsSchema = z.object({ patterns: z.array(recipeSchema) });
+const previewedSchema = z.object({ recipe: recipeSchema, pages: z.number() }) satisfies z.ZodType<PatternPreviewed>;
+const patternSchema = z.object({ pattern: recipeSchema });
 
 /**
  * The web server when it is up, or null. It throws when a server is there but refuses this address, because the lamps would
@@ -85,7 +90,7 @@ export function serverUrl(setting: string | undefined): string {
 
 /** Asks the web server. Its routes take ids, so the names are looked up first, by the same rules as everywhere else. */
 export function serverControl(base: string, ports: ClientPorts = PORTS): HueControl {
-  async function ask<T>(method: "GET" | "POST" | "PUT", path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+  async function ask<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
     let status: number;
     let text: string;
     try {
@@ -142,6 +147,10 @@ export function serverControl(base: string, ports: ClientPorts = PORTS): HueCont
       return running;
     },
     stopPattern: () => ask("POST", "/api/spatial/stop", stoppedSchema),
+    patterns: async () => (await ask("GET", "/api/patterns", patternsSchema)).patterns,
+    previewPattern: (draft) => ask("POST", "/api/patterns/preview", previewedSchema, draft),
+    savePattern: async (draft) => (await ask("POST", "/api/patterns", patternSchema, draft)).pattern,
+    deletePattern: async (id) => (await ask("DELETE", `/api/patterns/${encodeURIComponent(id)}`, patternSchema)).pattern,
     signal: (request) => ask("POST", "/api/signal", signalledSchema, request),
   };
 }

@@ -1,6 +1,7 @@
 node_modules/
 web/node_modules/
 web/dist/
+tools/recipe-contract/target/
 credentials.json
 .DS_Store
 .parley-vous/

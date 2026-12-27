@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { dotStyle, nudged, parsePatternChoice, pointAt, rgbBytes, secondsPerLamp } from "../web/src/lib/floorplan.ts";
+import { describePattern, dotStyle, findPattern, nudged, parsePatternChoice, patternId, pointAt, rgbBytes, secondsPerLamp } from "../web/src/lib/floorplan.ts";
+import { EMBERS } from "./support/recipes.ts";
 
 describe("floorplan canvas", () => {
   test("the front of the room is at the top, and left is left", () => {
@@ -47,8 +48,33 @@ describe("remembered pattern", () => {
     ["nothing", null],
     ["not JSON", "{"],
     ["a list", "[1]"],
-    ["an unknown pattern and values out of range", JSON.stringify({ stageId: 4, shader: "strobe", speed: 9, intensity: 0 })],
+    ["a pattern that is no name and values out of range", JSON.stringify({ stageId: 4, shader: 7, speed: 9, intensity: 0 })],
   ])("starts from the defaults with %s", (_name, raw) => {
     expect(parsePatternChoice(raw)).toEqual(start);
+  });
+});
+
+describe("the pattern a choice stands for", () => {
+  const edited = { ...EMBERS, detail: "Dimmer." };
+
+  test("is a built-in shader, a saved recipe, or the recipe that runs", () => {
+    expect(findPattern("plasma", [EMBERS], null)).toBe("plasma");
+    expect(findPattern(EMBERS.id, [EMBERS], "wave")).toEqual(EMBERS);
+    // Somebody started it from a preview and did not save it.
+    expect(findPattern(EMBERS.id, [], EMBERS)).toEqual(EMBERS);
+    expect(findPattern(EMBERS.id, [edited], EMBERS)).toEqual(edited);
+  });
+
+  test("is the first shader when the recipe is gone", () => {
+    expect(findPattern(EMBERS.id, [], null)).toBe("wave");
+    expect(findPattern("strobe", [EMBERS], "plasma")).toBe("wave");
+  });
+
+  test("has an id, a name, and a few words about it", () => {
+    expect([patternId("storm"), patternId(EMBERS)]).toEqual(["storm", "embers-1"]);
+    expect(describePattern("aurora_spatial")).toEqual({ name: "Aurora", detail: "Green and violet bands that drift" });
+    expect(describePattern(EMBERS)).toEqual({ name: "Slow embers", detail: "Warm spots that drift toward the window." });
+    const { detail: _detail, ...plain } = EMBERS;
+    expect(describePattern({ ...plain, layers: [...EMBERS.layers, { kind: "breathe", color: { r: 1, g: 0, b: 0 }, periodSec: 8, weight: 0.2 }] }).detail).toBe("Embers and breathe");
   });
 });

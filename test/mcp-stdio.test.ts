@@ -23,16 +23,28 @@ describe("better-hue-lights MCP server", () => {
       expect(names).toEqual([
         "animate_room",
         "apply_space",
+        "delete_pattern",
         "house_snapshot",
+        "list_patterns",
         "list_spaces",
+        "preview_pattern",
         "recall_scene",
         "run_command",
+        "save_pattern",
         "set_room",
         "signal_lamp",
         "start_pattern",
         "stop_animation",
         "stop_pattern",
       ]);
+      // An agent reads what a recipe can be from here.
+      const rate = { description: "How many are born in a second", minimum: 0.1, maximum: 1.5 };
+      for (const name of ["preview_pattern", "save_pattern"]) {
+        expect(listed.tools.find((tool) => tool.name === name)?.inputSchema).toMatchObject({
+          required: ["name", "base", "layers"],
+          properties: { layers: { maxItems: 3, items: { oneOf: [{}, {}, { properties: { kind: { const: "embers" }, rate } }, {}] } } },
+        });
+      }
       const snapshot = await client.callTool({ name: "house_snapshot", arguments: {} });
       expect(snapshot.isError).toBe(true);
       const text = snapshot.content.find((block) => block.type === "text");

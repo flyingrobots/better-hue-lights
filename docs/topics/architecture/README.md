@@ -23,7 +23,7 @@ flowchart LR
     core -->|"HTTPS, checked certificate"| bridge["Hue bridge"]
     core -->|"DTLS stream, 50 frames a second"| bridge
     bridge -->|"Change events"| server
-    server --> files[("Config folder: key, Spaces, positions, previews")]
+    server --> files[("Config folder: key, Spaces, positions, patterns, previews")]
     server -->|"Runs when a preview is missing"| blender["Blender"]
 ```
 
@@ -34,7 +34,7 @@ The core has no global clock, network or bridge built into its logic. Those come
 | Layer | Where | What it does |
 | --- | --- | --- |
 | Front doors | `src/web-server.ts`, `src/web-api.ts`, `src/cli.ts`, `src/mcp-server.ts`, `src/hue-control.ts` | Take a request, check it, call the core |
-| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/lamp-owner.ts`, `src/effect-engine.ts`, `src/signal.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts` and others | Decide what should happen to which lamp |
+| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/lamp-owner.ts`, `src/effect-engine.ts`, `src/signal.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts`, `src/spatial-recipes.ts` and others | Decide what should happen to which lamp |
 | Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/private-file.ts`, `src/locate-bridges.ts`, `src/lamp-host.ts`, `src/server-client.ts` | Talk to the bridge, the disk and the network |
 | Page | `web/src/` | Shows the house and sends requests. It never sees the key |
 
@@ -46,7 +46,13 @@ The rest of this page is about the rules that these parts keep between them.
 
 There is no database of lights. The server keeps the last reading in memory for up to 60 seconds, and every write is followed by a fresh read of the lights. If you switch a lamp in the Hue app, the app is right and this server catches up.
 
-What the server does store is only what the bridge cannot: your Spaces, where you placed lamps on the Floorplan, and rendered scene previews. If you delete all of it, your rooms and scenes are still there.
+What the server does store is only what the bridge cannot: your Spaces, where you placed lamps on the Floorplan, your saved patterns, and rendered scene previews. If you delete all of it, your rooms and scenes are still there.
+
+## One description of a recipe
+
+A [pattern recipe](../light-patterns/README.md#what-a-recipe-can-hold) crosses three borders: an agent sends it, a file keeps it, and the page draws it. All three have to agree on what it can hold, so it is described once, in `spec/recipe.graphql`. The TypeScript types and the Zod checks in `src/generated/` are made from that file by [Wesley](https://github.com/flyingrobots/wesley) and [wesley-zod](https://github.com/flyingrobots/wesley-zod). The limits an agent reads in the MCP tools come from there too.
+
+Two rules cannot be written in that file and are in the code: the flash limit, in `src/spatial-recipes.ts`, and that a recipe cannot take the name of a built-in pattern, in `src/recipe-schema.ts`.
 
 ## How a change reaches every screen
 

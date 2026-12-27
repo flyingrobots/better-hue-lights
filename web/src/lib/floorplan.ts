@@ -1,6 +1,8 @@
-import { MAX_SPEED, MIN_SPEED, SPATIAL_SHADERS, type Point, type Rgb, type SpatialShader } from "../../../src/spatial-shaders";
+import type { Pattern, PatternRecipe } from "../../../src/spatial-recipes";
+import { isShader, MAX_SPEED, MIN_SPEED, type Point, type Rgb, type SpatialShader } from "../../../src/spatial-shaders";
 
-export type PatternChoice = { stageId: string | null; shader: SpatialShader; speed: number; intensity: number };
+/** `shader` is a built-in shader or the id of a recipe. */
+export type PatternChoice = { stageId: string | null; shader: string; speed: number; intensity: number };
 
 /** The lowest the slider goes. The API also takes 0, which is black. */
 export const MIN_INTENSITY = 0.1;
@@ -13,6 +15,24 @@ export const SHADER_NAMES: Readonly<Record<SpatialShader, { name: string; detail
   storm: { name: "Storm", detail: "Indigo sky with lightning" },
   aurora_spatial: { name: "Aurora", detail: "Green and violet bands that drift" },
 };
+
+export function patternId(pattern: Pattern): string {
+  return typeof pattern === "string" ? pattern : pattern.id;
+}
+
+export function describePattern(pattern: Pattern): { name: string; detail: string } {
+  if (typeof pattern === "string") return SHADER_NAMES[pattern];
+  const kinds = [...new Set(pattern.layers.map(({ kind }) => kind))].join(" and ");
+  return { name: pattern.name, detail: pattern.detail ?? kinds.charAt(0).toUpperCase() + kinds.slice(1) };
+}
+
+/** What a chosen id stands for. A recipe that runs need not be saved, and one that was chosen can be gone. */
+export function findPattern(id: string, saved: readonly PatternRecipe[], running: Pattern | null): Pattern {
+  if (isShader(id)) return id;
+  const known = saved.find((recipe) => recipe.id === id);
+  if (known !== undefined) return known;
+  return running !== null && patternId(running) === id ? running : "wave";
+}
 
 /** The front of the room, where y is 1, is at the top. */
 export function dotStyle({ x, y }: Point): { left: string; top: string } {
@@ -67,9 +87,8 @@ export function secondsPerLamp(lamps: number): number {
 export function parsePatternChoice(raw: string | null): PatternChoice {
   const choice: PatternChoice = { stageId: null, shader: "wave", speed: 1, intensity: 1 };
   const stored = parseObject(raw);
-  const shader = SPATIAL_SHADERS.find((name) => name === stored.shader);
   if (typeof stored.stageId === "string") choice.stageId = stored.stageId;
-  if (shader !== undefined) choice.shader = shader;
+  if (typeof stored.shader === "string") choice.shader = stored.shader;
   if (inRange(stored.speed, MIN_SPEED, MAX_SPEED)) choice.speed = stored.speed;
   if (inRange(stored.intensity, MIN_INTENSITY, 1)) choice.intensity = stored.intensity;
   return choice;

@@ -10,11 +10,14 @@ import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature } from "./scene-thumbs.ts";
 import { lightPatchSchema, playScene, restoreRoomLights, roomPatchSchema, roomRestoreSchema, sceneRecallSchema, writeLight, writeRoom } from "./light-write.ts";
+import { createPatternLibrary, filePatternStore, requireSafe, withId, type PatternLibrary } from "./pattern-library.ts";
 import { publicHouse, type PublicHouse } from "./public-house.ts";
+import { recipeDraftSchema } from "./recipe-schema.ts";
 import { refusal } from "./request-guard.ts";
 import { signalSchema } from "./signal.ts";
 import { createSpaces, fileSpaceStore, spaceSaveSchema, type Spaces } from "./space-mode.ts";
 import type { SpaceUndo } from "./space-undo.ts";
+import type { PatternRecipe } from "./spatial-recipes.ts";
 
 const commandSchema = z.object({
   text: z.string().trim().min(1).max(240),
@@ -39,6 +42,7 @@ const entertainmentStartSchema = z.object({
 const floorplanSaveSchema = z.object({ points: positionsSchema });
 
 const storedSpaces = createSpaces(fileSpaceStore());
+const storedPatterns = createPatternLibrary(filePatternStore());
 
 const idPattern = /^[A-Za-z0-9-]+$/;
 
@@ -50,6 +54,10 @@ export type WebApiDeps = {
   spaces?: Spaces;
   /** Applies spaces, and takes the last one back. */
   spaceUndo: SpaceUndo;
+  /** Left out, saved recipes come from `patterns.json` in the config folder. */
+  patterns?: PatternLibrary;
+  /** Shows a recipe on the open pages, and says on how many. */
+  preview?: (recipe: PatternRecipe) => number;
   ensureThumb?: (scene: HouseScene) => Promise<string>;
   /** Opens one browser's live feed. Throws when no bridge is paired. */
   events?: () => ReadableStream<Uint8Array>;
@@ -74,6 +82,7 @@ export async function handleApi(request: Request, deps: WebApiDeps): Promise<Res
 
 async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Response> {
   const spaces = deps.spaces ?? storedSpaces;
+  const patterns = deps.patterns ?? storedPatterns;
   const { lamps } = deps;
   const shown = (house: House): PublicHouse => publicHouse(house, lamps);
   if (request.method === "GET" && url.pathname === "/api/health") {
@@ -243,6 +252,27 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
     const session = deps.session();
     const stopped = await lamps.stopPattern();
     return json({ ok: true, ...stopped, house: shown(await session.refreshLights()) });
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/patterns") {
+    return json({ patterns: await patterns.list() });
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/patterns") {
+    const pattern = await patterns.save(recipeDraftSchema.parse(await readJson(request)));
+    return json({ ok: true, pattern, patterns: await patterns.list() });
+  }
+
+  // The recipe gets its id here, so that saving what the page shows keeps it the same one.
+  if (request.method === "POST" && url.pathname === "/api/patterns/preview") {
+    const recipe = requireSafe(withId(recipeDraftSchema.parse(await readJson(request))));
+    return json({ ok: true, recipe, pages: deps.preview?.(recipe) ?? 0 });
+  }
+
+  const patternMatch = url.pathname.match(/^\/api\/patterns\/([^/]+)$/);
+  if (request.method === "DELETE" && patternMatch?.[1] !== undefined) {
+    const pattern = await patterns.remove(decodeURIComponent(patternMatch[1]));
+    return json({ ok: true, pattern, patterns: await patterns.list() });
   }
 
   const floorplanMatch = url.pathname.match(/^\/api\/floorplan\/([^/]+)$/);

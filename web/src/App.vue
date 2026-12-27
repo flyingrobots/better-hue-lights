@@ -8,9 +8,10 @@ import RoomsPage from "@/components/RoomsPage.vue";
 import SettingsPage from "@/components/SettingsPage.vue";
 import SpaceDialog from "@/components/SpaceDialog.vue";
 import SpacesPage from "@/components/SpacesPage.vue";
-import { SHADER_NAMES } from "@/lib/floorplan";
+import { describePattern } from "@/lib/floorplan";
 import { createHouseControl } from "@/lib/house-control";
 import type { Notices } from "@/lib/house-store";
+import { createPatternList } from "@/lib/pattern-list";
 import { parsePickerStyle } from "@/lib/picker-style";
 import { parseRoomRestoreMap } from "@/lib/room-power";
 import { createRoomsView } from "@/lib/rooms-view";
@@ -51,6 +52,8 @@ const { store, moving, previews } = control;
 const { house, rooms, writing, runningEffect, runningPattern } = store;
 const spaceList = createSpaceList(api, notices);
 const { spaces, undoable } = spaceList;
+const patternList = createPatternList(api, notices);
+const { preview: patternPreview } = patternList;
 const spaceTaps = createSpaceTaps(control, spaceList, (title, undo) => {
   const id = toast.success(`Applied "${title}"`, {
     duration: UNDO_TOAST_MS,
@@ -113,8 +116,11 @@ async function load(): Promise<void> {
 function followBridge(): () => void {
   return api.followHouse({
     ...store.feed,
+    preview: patternList.show,
+    patterns: patternList.accept,
     house(next) {
       void spaceList.load();
+      void patternList.load();
       view.retryThumbs();
       store.feed.house(next);
     },
@@ -262,8 +268,15 @@ onUnmounted(() => {
     </div>
 
     <div v-if="runningPattern !== null && page !== 'floorplan'" class="effect-pill">
-      <span role="status"><strong>{{ SHADER_NAMES[runningPattern.shader].name }}</strong> in {{ runningPattern.stage }}</span>
-      <button type="button" class="ghost" :disabled="writing" :aria-label="`Stop ${SHADER_NAMES[runningPattern.shader].name} in ${runningPattern.stage}`" @click="moving.stopPattern">Stop</button>
+      <span role="status"><strong>{{ describePattern(runningPattern.shader).name }}</strong> in {{ runningPattern.stage }}</span>
+      <button type="button" class="ghost" :disabled="writing" :aria-label="`Stop ${describePattern(runningPattern.shader).name} in ${runningPattern.stage}`" @click="moving.stopPattern">Stop</button>
+    </div>
+
+    <!-- The page does not change by itself, because somebody may be using it. -->
+    <div v-if="patternPreview !== null && page !== 'floorplan'" class="effect-pill">
+      <span role="status"><span role="img" aria-label="From an agent">🤖</span> <strong>{{ patternPreview.name }}</strong> is ready to look at</span>
+      <button type="button" class="ghost" :aria-label="`Show ${patternPreview.name} on the floorplan`" @click="showPage('floorplan')">Show</button>
+      <button type="button" class="ghost" :aria-label="`Dismiss ${patternPreview.name}`" @click="patternList.dismiss">Dismiss</button>
     </div>
 
     <p v-if="loading" class="muted">Reading the bridge</p>
@@ -285,6 +298,7 @@ onUnmounted(() => {
     <FloorplanStage
       v-else-if="page === 'floorplan'"
       :running="runningPattern"
+      :list="patternList"
       :disabled="writing"
       @start="moving.startPattern"
       @stop="moving.stopPattern"

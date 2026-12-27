@@ -165,9 +165,24 @@ A stage is a set of lamps that a [pattern](../light-patterns/README.md) can cros
 | `PUT /api/floorplan/:id` with `{points: {"dot ID": {x, y}}}` | Moves dots |
 | `DELETE /api/floorplan/:id` | Puts the dots back to where they started |
 
-_Table 8. Pattern routes. `shader` is `wave`, `plasma`, `storm` or `aurora_spatial`, `speed` is 0.25 to 2, and `intensity` is 0 to 1._
+_Table 8. Pattern routes. `shader` is `wave`, `plasma`, `storm` or `aurora_spatial`, the name or ID of a saved recipe, or a whole recipe, `speed` is 0.25 to 2, and `intensity` is 0 to 1._
 
 Both axes run from -1 to 1, and `y` is 1 at the front of the room. Speed and intensity are 1 if you leave them out.
+
+### Recipes
+
+A [recipe](../light-patterns/README.md#what-a-recipe-can-hold) is a pattern as data. No request in this table changes a lamp.
+
+| Request | Effect |
+| --- | --- |
+| `GET /api/patterns` | Lists the saved recipes as `patterns` |
+| `POST /api/patterns` with a recipe | Saves it, and returns it as `pattern` with the whole list. A known `id` replaces that recipe |
+| `POST /api/patterns/preview` with a recipe | Shows it on every open page, and returns the `recipe` with its `id` and the number of `pages` |
+| `DELETE /api/patterns/:id` | Deletes it, and returns it with the list that is left |
+
+_Table 9. Recipe routes. A recipe outside the limits, or one that could flash too often, is refused with `400` and a reason._
+
+If `POST /api/spatial/start` refuses a whole recipe with only `Invalid input`, send the recipe to the preview route, which says which part is wrong.
 
 ## Entertainment
 
@@ -179,7 +194,7 @@ These routes hold plain colors on an area. Read [entertainment streaming](../ent
 | `POST /api/entertainment/start` with `{area, channels?}` | Starts a stream. A channel without a color is black |
 | `POST /api/entertainment/stop` | Ends the stream |
 
-_Table 9. Entertainment routes. A channel is `{channelId, r, g, b}` with levels from 0 to 65535._
+_Table 10. Entertainment routes. A channel is `{channelId, r, g, b}` with levels from 0 to 65535._
 
 A stop also ends a light pattern, if that is what is streaming. The answer then has the `warnings` of its lamps.
 
@@ -193,7 +208,9 @@ A stop also ends a light pattern, if that is what is streaming. The answer then 
 | `patch` | When something changes, at most every 100 ms | `revision`, and only the changed `lights` and `scenes` |
 | `animation` | An effect starts or ends | `activeAnimation` |
 | `spatial` | A pattern starts, changes or ends | `activeSpatial` |
+| `pattern_preview` | Somebody shows a recipe | `recipe` |
+| `patterns` | A recipe is saved or deleted | `patterns`, the whole list |
 
-_Table 10. Events. A comment line every 25 seconds keeps an idle connection open._
+_Table 11. Events. A comment line every 25 seconds keeps an idle connection open._
 
 Watch it with `curl -N http://127.0.0.1:4527/api/events` and flip a wall switch. A client that falls 64 messages behind is cut off, and starts from a whole house when it reconnects. The [test plan](test-plan.md) links the routes to tests.

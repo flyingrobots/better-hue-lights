@@ -4,6 +4,7 @@ import { createEntertainment, type ChannelColor, type Entertainment, type Entert
 import type { Floorplan } from "./floorplan.ts";
 import type { House } from "./house.ts";
 import type { JsonFile } from "./json-file.ts";
+import { patternName, type PatternRecipe } from "./spatial-recipes.ts";
 import { joinStops, type MotionStop, unique } from "./lamp-restore.ts";
 import { overlap, type Lamps } from "./lamp-set.ts";
 import { createSignalRunner, planSignal, type Signalled, type SignalRequest, type SignalRunner } from "./signal.ts";
@@ -17,6 +18,8 @@ export type LampPorts = {
   seed: () => number;
   openLink: OpenLink;
   floorplan: JsonFile<Floorplan>;
+  /** The saved recipes for light patterns. */
+  recipes: () => Promise<PatternRecipe[]>;
 };
 
 type Engines = { effects: EffectEngine; spatial: SpatialEngine; entertainment: Entertainment; signals: SignalRunner };
@@ -91,7 +94,7 @@ export function createLampOwner({ effects, spatial, entertainment, signals }: En
     const effect = effects.status();
     if (effect !== null && overlap(lightIds, house.rooms.find(({ id }) => id === effect.roomId)?.lightIds ?? [])) return `${effect.animation} is running in ${effect.room}`;
     const pattern = spatial.status();
-    if (pattern !== null && overlap(lightIds, pattern.lightIds)) return `${pattern.shader} is running in ${pattern.stage}`;
+    if (pattern !== null && overlap(lightIds, pattern.lightIds)) return `${patternName(pattern.shader)} is running in ${pattern.stage}`;
     const stream = entertainment.status();
     return stream !== null && overlap(lightIds, stream.lightIds) ? `${stream.area} is streaming` : null;
   }
@@ -145,7 +148,7 @@ export function createLampOwner({ effects, spatial, entertainment, signals }: En
 }
 
 /** One set of engines that know about each other, and their owner. */
-export function wireLamps({ floorplan, openLink, seed, ...ports }: LampPorts): Engines & { owner: LampOwner } {
+export function wireLamps({ floorplan, recipes, openLink, seed, ...ports }: LampPorts): Engines & { owner: LampOwner } {
   const effects = createEffectEngine(ports);
   const signals = createSignalRunner(ports);
   const entertainment = createEntertainment({
@@ -160,6 +163,7 @@ export function wireLamps({ floorplan, openLink, seed, ...ports }: LampPorts): E
     ...ports,
     entertainment,
     floorplan,
+    recipes,
     seed,
     endOthers: async () => {
       await signals.cancel("all");

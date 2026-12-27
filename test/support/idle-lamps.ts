@@ -8,6 +8,7 @@ export function idleLamps(ports: Partial<LampPorts> = {}): LampOwner {
     log: () => undefined,
     seed: () => 7,
     openLink: () => Promise.reject(new Error("no stream here")),
+    recipes: async () => [],
     floorplan: { read: async () => null, write: async () => undefined },
     ...ports,
   }).owner;
