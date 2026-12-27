@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import LampHealth from "@/components/LampHealth.vue";
 import type { HouseLight } from "@/lib/api";
 import type { ThemeChoice } from "@/lib/theme";
 
@@ -17,6 +18,7 @@ const emit = defineEmits<{
 }>();
 
 const problem = computed(() => props.silentLights.length > 0);
+const silentIds = computed(() => props.silentLights.map((light) => light.id));
 </script>
 
 <template>
@@ -33,6 +35,8 @@ const problem = computed(() => props.silentLights.length > 0);
         </li>
       </ul>
     </div>
+
+    <LampHealth :silent-ids="silentIds" />
 
     <div class="settings-card">
       <div class="segment segment-fit" role="group" aria-label="Theme">

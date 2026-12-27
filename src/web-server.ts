@@ -1,11 +1,13 @@
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { serveApp } from "./app-files.ts";
+import { createHealthDiary, fileDiaryStore } from "./health-diary.ts";
 import { createHouseFeed } from "./house-feed.ts";
 import { subscribeBridgeEvents } from "./hue-events.ts";
 import { openHueStream } from "./hue-http.ts";
 import { openSession, type LiveHueSession } from "./hue-session.ts";
 import { openLamps } from "./lamp-host.ts";
+import { messageOf } from "./lamp-restore.ts";
 import { writeResponse } from "./node-response.ts";
 import { createPatternLibrary, filePatternStore } from "./pattern-library.ts";
 import { publicHouse } from "./public-house.ts";
@@ -23,6 +25,7 @@ let session: LiveHueSession | null = null;
 const lamps = openLamps();
 const spaceUndo = createSpaceUndo();
 const patterns = createPatternLibrary(filePatternStore());
+const diary = createHealthDiary({ store: fileDiaryStore(), now: Date.now, log: console.error });
 
 function currentSession(): LiveHueSession {
   if (session === null) session = openSession();
@@ -48,6 +51,7 @@ const feed = createHouseFeed({
       handlers,
     );
   },
+  seen: (house) => void diary.observe(house.lights),
   steady: lamps.steady,
   present: (house) => publicHouse(house, lamps),
   setTimer,
@@ -64,7 +68,7 @@ shutDownOn(["SIGTERM", "SIGINT"], lampStops(lamps));
 const server = createServer(async (req, res) => {
   try {
     const request = await toRequest(req);
-    const api = await handleApi(request, { session: currentSession, lamps, spaceUndo, patterns, preview: feed.sendPreview, events: feed.subscribe, allowedHosts });
+    const api = await handleApi(request, { session: currentSession, lamps, spaceUndo, patterns, preview: feed.sendPreview, events: feed.subscribe, health: diary.report, allowedHosts });
     const response = api ?? (await serveApp(request, dist));
     await writeResponse(res, response);
   } catch (error) {
@@ -77,6 +81,12 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, host, () => {
   console.log(`better-hue-lights web listening on http://${host}:${port}`);
+  try {
+    // Lamps also drop while nobody looks at the page.
+    feed.follow();
+  } catch (error) {
+    console.error(`not following the bridge until a page opens: ${messageOf(error)}`);
+  }
 });
 
 async function toRequest(req: import("node:http").IncomingMessage): Promise<Request> {

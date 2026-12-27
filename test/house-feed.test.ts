@@ -183,6 +183,72 @@ describe("house feed", () => {
   });
 });
 
+describe("what the health diary is told", () => {
+  const drop: BridgeEvent = { kind: "zigbee", deviceId: "device-a", reachable: false };
+  const back: BridgeEvent = { kind: "zigbee", deviceId: "device-a", reachable: true };
+
+  test("the whole house at the start, and a lamp that drops, with no page open", async () => {
+    const rig = createRig();
+    rig.feed.follow();
+    rig.reconnect();
+    await rig.clock.advance(0);
+    expect(rig.seen()).toEqual([true]);
+    rig.events(drop);
+    expect(rig.seen()).toEqual([true, false]);
+  });
+
+  test("a drop and a return that arrive together, one after the other", async () => {
+    const rig = createRig();
+    rig.feed.follow();
+    rig.reconnect();
+    await rig.clock.advance(0);
+    rig.events(drop, back);
+    expect(rig.seen()).toEqual([true, false, true]);
+  });
+
+  test("a lamp that changed while the bridge was away", async () => {
+    const rig = createRig();
+    rig.feed.follow();
+    rig.reconnect();
+    await rig.clock.advance(0);
+    rig.setBridge({ ...start, lights: [{ ...lamp, reachable: false }] });
+    rig.reconnect();
+    await rig.clock.advance(0);
+    expect(rig.seen()).toEqual([true, false]);
+  });
+
+  test("nothing about a change of light", async () => {
+    const rig = createRig();
+    rig.feed.follow();
+    rig.reconnect();
+    await rig.clock.advance(0);
+    rig.events({ kind: "light", id: "light-a", on: false });
+    await rig.clock.advance(100);
+    expect(rig.seen()).toEqual([true]);
+  });
+
+  test("the pages share the connection that was there before them", async () => {
+    const rig = createRig();
+    rig.feed.follow();
+    rig.browse();
+    rig.browse();
+    await rig.clock.advance(0);
+    expect(rig.connections()).toBe(1);
+  });
+
+  // Oracle: a server that starts before its bridge is paired gets the connection from the first page after pairing.
+  test("a start without a paired bridge leaves the connection to the first page", async () => {
+    const rig = createRig();
+    rig.setPaired(false);
+    expect(() => rig.feed.follow()).toThrow("not paired");
+    expect(rig.connections()).toBe(0);
+    rig.setPaired(true);
+    rig.browse();
+    await rig.clock.advance(0);
+    expect(rig.connections()).toBe(1);
+  });
+});
+
 describe("a browser whose stream is already closed", () => {
   const gone = new TypeError("Invalid state: Controller is already closed");
 
@@ -237,6 +303,8 @@ function createRig() {
   let lightReads = 0;
   let connections = 0;
   let handlers: BridgeEventHandlers | null = null;
+  let paired = true;
+  const seen: Array<boolean | null | undefined> = [];
   let steady = (house: House): House => house;
   const store = (house: House): House => {
     cached = { ...house, revision };
@@ -256,16 +324,20 @@ function createRig() {
     },
     applyEvents: (events: readonly BridgeEvent[]) => {
       if (cached === null) return null;
-      const next = applyHouseEvents(cached, events, new Map());
+      const next = applyHouseEvents(cached, events, new Map([["light-a", "device-a"]]));
       return next === cached ? cached : store(next);
     },
   };
   const feed = createHouseFeed({
-    session: () => session,
+    session: () => {
+      if (!paired) throw new Error("not paired");
+      return session;
+    },
     connect: (given) => {
       connections += 1;
       handlers = given;
     },
+    seen: (house) => void seen.push(house.lights[0]?.reachable),
     steady: (house) => steady(house),
     present: (house) => house,
     setTimer: clock.setTimer,
@@ -276,6 +348,11 @@ function createRig() {
     feed,
     connections: () => connections,
     lightReads: () => lightReads,
+    /** Whether the lamp answered, each time the diary was told. */
+    seen: () => seen,
+    setPaired: (next: boolean) => {
+      paired = next;
+    },
     setSteady: (next: (house: House) => House) => {
       steady = next;
     },

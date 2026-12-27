@@ -1,5 +1,8 @@
+import type { HealthReport, LampHealth } from "../../../src/lamp-health";
 import type { Pattern, PatternRecipe } from "../../../src/spatial-recipes";
 import type { Point, ShaderClock } from "../../../src/spatial-shaders";
+
+export type { LampHealth };
 
 export type Gamut = Record<"red" | "green" | "blue", { x: number; y: number }>;
 
@@ -153,6 +156,13 @@ export async function fetchHouse(): Promise<House> {
   const response = await fetch("/api/house");
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as House;
+}
+
+/** What the server's diary says about each lamp over the last seven days. */
+export async function fetchHealth(): Promise<LampHealth[]> {
+  const response = await fetch("/api/health");
+  if (!response.ok) throw new Error(await readError(response));
+  return ((await response.json()) as HealthReport).lights;
 }
 
 const STREAM_RETRY_MS = 5_000;

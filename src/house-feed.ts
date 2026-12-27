@@ -11,8 +11,10 @@ export type FeedSession = Pick<LiveHueSession, "snapshot" | "refreshLights" | "a
 export type HouseFeedPorts = {
   /** Throws when no bridge is paired. */
   session: () => FeedSession;
-  /** Opens the bridge event stream. Called once, when the first browser arrives. */
+  /** Opens the bridge event stream. Called once, by `follow` or by the first browser. */
   connect: (handlers: BridgeEventHandlers) => void;
+  /** Gets the house after each read of the bridge, and after each single event that says whether a lamp answers. */
+  seen: (house: House) => void;
   /** Takes the signals out of the house, so that no browser sees one. */
   steady: (house: House) => House;
   /** Turns the cached house into what the API serves. */
@@ -22,6 +24,8 @@ export type HouseFeedPorts = {
 };
 
 export type HouseFeed = {
+  /** Listens to the bridge from now on, with or without a browser. Throws when no bridge is paired; the first browser after that tries again. */
+  follow: () => void;
   /** One browser's Server-Sent Events: `house` for everything, then `patch` for changes, `animation` and `spatial` for what is running, and `pattern_preview` and `patterns` for recipes. */
   subscribe: () => ReadableStream<Uint8Array>;
   /** Tells every browser which effect is running. A browser still waiting for its house learns it from that. */
@@ -70,7 +74,11 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
   }
 
   function onEvents(events: BridgeEvent[]): void {
-    ports.session().applyEvents(events);
+    // One at a time, because a lamp can drop and return within one message.
+    for (const event of events) {
+      const house = ports.session().applyEvents([event]);
+      if (event.kind === "zigbee" && house !== null) ports.seen(house);
+    }
     sendSoon(SEND_MS);
     if (events.some((event) => event.kind === "structure")) rereadSoon(REREAD_MS);
     for (const event of events) {
@@ -88,12 +96,19 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
 
   async function read(work: () => Promise<House>, retry: (ms: number) => void): Promise<void> {
     try {
-      await work();
+      ports.seen(await work());
       sendSoon(SEND_MS);
     } catch (error) {
       ports.log(`could not reread the bridge: ${error instanceof Error ? error.message : String(error)}`);
       retry(RETRY_READ_MS);
     }
+  }
+
+  function follow(): void {
+    ports.session();
+    if (connected) return;
+    connected = true;
+    ports.connect({ onConnected: () => rereadSoon(0), onEvents });
   }
 
   function current(): House | null {
@@ -161,12 +176,9 @@ export function createHouseFeed(ports: HouseFeedPorts): HouseFeed {
   }
 
   return {
+    follow,
     subscribe: () => {
-      ports.session();
-      if (!connected) {
-        connected = true;
-        ports.connect({ onConnected: () => rereadSoon(0), onEvents });
-      }
+      follow();
       let browser: Browser | null = null;
       return new ReadableStream<Uint8Array>(
         {

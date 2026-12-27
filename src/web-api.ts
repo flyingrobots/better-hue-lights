@@ -6,6 +6,7 @@ import { MAX_CHANNELS, MAX_LEVEL } from "./entertainment.ts";
 import { positionsSchema } from "./floorplan.ts";
 import type { House, HouseScene } from "./house.ts";
 import { patternSchema } from "./hue-control.ts";
+import type { HealthReport } from "./lamp-health.ts";
 import { fetchEntertainmentAreas, type HueSession } from "./hue-session.ts";
 import type { LampOwner } from "./lamp-owner.ts";
 import { ensureSceneThumb, readThumbFile, sceneSignature } from "./scene-thumbs.ts";
@@ -61,6 +62,8 @@ export type WebApiDeps = {
   ensureThumb?: (scene: HouseScene) => Promise<string>;
   /** Opens one browser's live feed. Throws when no bridge is paired. */
   events?: () => ReadableStream<Uint8Array>;
+  /** What the health diary knows about each lamp. Asks no bridge, because `/api/health` has to be quick. */
+  health?: () => Promise<HealthReport>;
   /** Host names the server may be reached by, besides the ones an outsider cannot own. */
   allowedHosts?: readonly string[];
 };
@@ -87,7 +90,7 @@ async function route(request: Request, url: URL, deps: WebApiDeps): Promise<Resp
   const shown = (house: House): PublicHouse => publicHouse(house, lamps);
   if (request.method === "GET" && url.pathname === "/api/health") {
     // Tells a program that it has found this server and not another one. It asks no bridge, so it is quick.
-    return json({ app: APP_NAME });
+    return json({ app: APP_NAME, ...(await deps.health?.()) });
   }
 
   if (request.method === "GET" && url.pathname === "/api/house") {

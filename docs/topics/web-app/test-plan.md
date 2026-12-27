@@ -28,6 +28,8 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | WA-14 | The bridge warns about a typed command | The same short message | [a typed command shows what the bridge warned about](../../../test/typed-command.test.ts) | Covered |
 | WA-15 | The page was never built | The server says so | [says when the page was never built](../../../test/app-files.test.ts) | Covered |
 | WA-16 | Keys, focus, layout and themes | As the page describes | No test. Check by hand in a browser | Not covered |
+| WA-17 | Lamps with drops in Lamp health | Flaky ones first, then those switched off, most drops first | [lists the lamps with a drop, and one that has been gone all week](../../../test/lamp-health-list.test.ts) and [puts flaky lamps first, then switched-off ones, and the most drops first in each](../../../test/lamp-health-list.test.ts) | Covered |
+| WA-18 | A lamp with some pattern of drops | The tag from Table 3 of the page | [that %s](../../../test/health-diary.test.ts) and [counts the drops and adds up the time without the lamp](../../../test/health-diary.test.ts) | Covered |
 
 _Table 1. The page's rules. The logic behind each control is tested, and the drawing of it is not._
 

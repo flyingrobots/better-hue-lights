@@ -68,13 +68,27 @@ The bars show what the lamp can really make. A color outside its range moves to 
 
 ## Settings
 
-Settings, behind the gear, says which lights are not answering and holds the theme.
+Settings, behind the gear, says which lights are not answering, which ones dropped off lately, and holds the theme.
 
-![Settings: a warning that one light is not answering Zigbee, then Light, Dark and System buttons, then Refresh and Command.](../../images/settings.webp)
+![Settings: a warning that one light is not answering Zigbee, then Lamp health with four lamps and their tags, then Light, Dark and System buttons, then Refresh and Command.](../../images/settings.webp)
 
-_Figure 3. Settings with one silent lamp. The bridge keeps the last state it was asked for, so a lamp without power can still look "on" everywhere else._
+_Figure 3. Settings with one silent lamp and Lamp health open. The bridge keeps the last state it was asked for, so a lamp without power can still look "on" everywhere else._
 
 **Refresh** reads the whole bridge again. You rarely need it, because changes arrive by themselves. **Command** opens a box for a typed sentence, such as `turn the kitchen off`. The [command line page](../cli/README.md#sentences-it-understands) lists what it understands.
+
+### Lamp health
+
+**Lamp health (7d)** lists every lamp that lost the bridge in the last seven days. A press on its title opens it. Each lamp has the number of drops, the time it was away, its last change and a tag.
+
+| Tag | It means | What to do |
+| --- | --- | --- |
+| Flaky signal | Three or more short gaps, and more short ones than long ones. A short gap is under two hours | Move the lamp closer to another Hue lamp or to the bridge, or try another bulb |
+| Wall switch | At least one gap of two hours or more, and no flaky signal | Leave the wall switch on |
+| No pattern yet | One or two short gaps | Wait. Anybody may switch a lamp off for a moment |
+
+_Table 3. Tags. They are a guess from the times alone, because the bridge does not say why a lamp is silent._
+
+The guess has a limit: a lamp that is often switched off at the wall for less than two hours looks flaky. The server has to run to see a drop. What changed while it was stopped is dated when it starts again. The list begins empty, so give it a few days.
 
 ## On a phone
 
@@ -97,7 +111,7 @@ Keys work when you are not typing in a field.
 | `Esc` | Cancels a scene preview. With no preview, opens or closes the command box |
 | `Enter` | Applies a scene preview with the chosen fade, unless a button or a list has the focus |
 
-_Table 3. Keys. In the scene filter, `Esc` empties the filter, and in a dialog it closes the dialog._
+_Table 4. Keys. In the scene filter, `Esc` empties the filter, and in a dialog it closes the dialog._
 
 Every control can also be reached with Tab. Switching rooms with `j` and `k` moves the focus to that room in the list.
 
@@ -117,7 +131,7 @@ Each state says what is going on in words, not only with a color.
 | A short message in the corner | A write failed, or the bridge took it with a warning |
 | `Applied` and a Space, with an **Undo** button | The whole house changed. **Undo** [puts it back](../spaces/README.md#put-it-back) |
 
-_Table 4. States. A failed write leaves the page showing what the bridge last said, not what you asked for._
+_Table 5. States. A failed write leaves the page showing what the bridge last said, not what you asked for._
 
 [Troubleshooting](../troubleshooting/README.md) says what to do about each one.
 

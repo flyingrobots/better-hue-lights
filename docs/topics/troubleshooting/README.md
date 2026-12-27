@@ -68,7 +68,8 @@ Settings lists lamps that are not answering. The bridge keeps the state you aske
 
 1. Check that the lamp has power. A wall switch that is off is the usual cause.
 2. Give it a moment after the power is back.
-3. If it stays on the list, try the lamp in the Hue app. If that fails too, the fault is between the bridge and the lamp.
+3. If it comes and goes, open [Lamp health](../web-app/README.md#lamp-health) in Settings. It tells a wall switch from a weak signal, as well as the times allow.
+4. If it stays on the list, try the lamp in the Hue app. If that fails too, the fault is between the bridge and the lamp.
 
 The dot on the gear goes away by itself when every lamp answers.
 

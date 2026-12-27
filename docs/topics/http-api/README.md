@@ -35,7 +35,16 @@ A write, a scene, a typed command and the stop of an effect or a pattern answer 
 
 ## House
 
-`GET /api/health` answers `{"app": "better-hue-lights"}` without asking the bridge. The command line and the MCP server use it to find the server.
+`GET /api/health` answers without asking the bridge. Its `app` is always `better-hue-lights`, which is how the command line and the MCP server find the server. The rest is the health diary, where the server notes each time a lamp stops or starts to answer.
+
+| Field | What it is |
+| --- | --- |
+| `lights` | Each lamp with `lightId`, `name`, `currentReachable`, `lastChangedAt`, `drops7d`, `totalOfflineMs7d` and `tag` |
+| `recent` | The 50 newest changes, newest first, each as `{at, lightId, name, reachable}` |
+
+_Table 2. The health diary. `tag` is `flaky`, `wall_switch` or `healthy`, a [guess from the times](../web-app/README.md#lamp-health). `lastChangedAt` is null for a lamp that never changed._
+
+A lamp that the diary has never seen counts as one that answered, so a lamp that is silent when the diary starts is noted as a drop. The diary keeps the last 2,000 changes.
 
 `GET /api/house` reads the bridge again and returns everything. A lamp that [signals](../scenes-and-effects/README.md#signal-with-a-lamp) is shown as it was before.
 
@@ -49,7 +58,7 @@ A write, a scene, a typed command and the stop of an effect or a pattern answer 
 | `activeSpatial` | The running pattern, or null |
 | `revision` | Rises with each change to the server's copy |
 
-_Table 2. The house. `mirek` is null while a lamp shows a color, and `effects` lists the bridge's own effects, which the page does not offer yet._
+_Table 3. The house. `mirek` is null while a lamp shows a color, and `effects` lists the bridge's own effects, which the page does not offer yet._
 
 The answer never holds the application key or the client key.
 
@@ -63,7 +72,7 @@ Send only the fields you want to change.
 | `PUT /api/rooms/:id` | Changes a room or zone with one group write |
 | `POST /api/rooms/:id/restore` | Puts back a list of lamp states. It must name each lamp of the room exactly once. `durationMs` works here too |
 
-_Table 3. Light and room routes. The first two take the fields in Table 4._
+_Table 4. Light and room routes. The first two take the fields in Table 5._
 
 The fields are the same for both.
 
@@ -75,7 +84,7 @@ The fields are the same for both.
 | `xy` | `{"x": 0..1, "y": 0..1}`, a CIE color. A room refuses it together with `mirek` |
 | `durationMs` | How long the lamps take to get there: a whole number from 0 to 6000000, which is 100 minutes. 400 if left out |
 
-_Table 4. Fields. At least one besides `durationMs` is required._
+_Table 5. Fields. At least one besides `durationMs` is required._
 
 This sets a room to 40 percent:
 
@@ -98,10 +107,10 @@ The scenes themselves are in the house. These routes play them.
 | --- | --- |
 | `POST /api/scenes/:id/recall` | Plays the scene. The body can be empty |
 | The same with `{"dynamic": true}` | The bridge moves the lamps through the scene's palette. It keeps moving after this server stops |
-| Either one with `durationMs` | The lamps take that long to get to the scene, with the limit from Table 4 |
+| Either one with `durationMs` | The lamps take that long to get to the scene, with the limit from Table 5 |
 | `GET /api/scenes/:id/thumb?sig=...` | The 3D preview. Use `thumbUrl` from the house as it is |
 
-_Table 5. Scene routes. The answer to a recall also names the `scene` and its `room`._
+_Table 6. Scene routes. The answer to a recall also names the `scene` and its `room`._
 
 The first request for a preview waits while Blender renders it. Afterwards it comes from disk, and a browser may keep it forever, because a changed scene gets a new address.
 
@@ -118,7 +127,7 @@ A [Space](../spaces/README.md) sets several rooms.
 | `POST /api/spaces/undo` | Puts every light back to how it was before the last Space |
 | `DELETE /api/spaces/:id` | Deletes it. A preset is refused |
 
-_Table 6. Space routes. If `detail` is left out, the server writes one from the actions._
+_Table 7. Space routes. If `detail` is left out, the server writes one from the actions._
 
 Send `actions` or `current`, not both. A room that no longer exists gives a warning, and the rest of the Space still applies.
 
@@ -135,7 +144,7 @@ Effects start and return at once, and end by themselves. A write, a scene or a S
 | `POST /api/command` with `{text}` | Runs one sentence of up to 240 characters |
 | `POST /api/signal` with `{target, color?, pulses?, style?}` | Blinks a lamp, a room or a zone, puts it back, then answers |
 
-_Table 7. Effect, command and signal routes. Starting an effect ends a running pattern._
+_Table 8. Effect, command and signal routes. Starting an effect ends a running pattern._
 
 The answer to a start names what is running:
 
@@ -169,7 +178,7 @@ A stage is a set of lamps that a [pattern](../light-patterns/README.md) can cros
 | `PUT /api/floorplan/:id` with `{points: {"dot ID": {x, y}}}` | Moves dots |
 | `DELETE /api/floorplan/:id` | Puts the dots back to where they started |
 
-_Table 8. Pattern routes. `shader` is `wave`, `plasma`, `storm` or `aurora_spatial`, the name or ID of a saved recipe, or a whole recipe, `speed` is 0.25 to 2, and `intensity` is 0 to 1._
+_Table 9. Pattern routes. `shader` is `wave`, `plasma`, `storm` or `aurora_spatial`, the name or ID of a saved recipe, or a whole recipe, `speed` is 0.25 to 2, and `intensity` is 0 to 1._
 
 Both axes run from -1 to 1, and `y` is 1 at the front of the room. Speed and intensity are 1 if you leave them out.
 
@@ -184,7 +193,7 @@ A [recipe](../light-patterns/README.md#what-a-recipe-can-hold) is a pattern as d
 | `POST /api/patterns/preview` with a recipe | Shows it on every open page, and returns the `recipe` with its `id` and the number of `pages` |
 | `DELETE /api/patterns/:id` | Deletes it, and returns it with the list that is left |
 
-_Table 9. Recipe routes. A recipe outside the limits, or one that could flash too often, is refused with `400` and a reason._
+_Table 10. Recipe routes. A recipe outside the limits, or one that could flash too often, is refused with `400` and a reason._
 
 If `POST /api/spatial/start` refuses a whole recipe with only `Invalid input`, send the recipe to the preview route, which says which part is wrong.
 
@@ -198,7 +207,7 @@ These routes hold plain colors on an area. Read [entertainment streaming](../ent
 | `POST /api/entertainment/start` with `{area, channels?}` | Starts a stream. A channel without a color is black |
 | `POST /api/entertainment/stop` | Ends the stream |
 
-_Table 10. Entertainment routes. A channel is `{channelId, r, g, b}` with levels from 0 to 65535._
+_Table 11. Entertainment routes. A channel is `{channelId, r, g, b}` with levels from 0 to 65535._
 
 A stop also ends a light pattern, if that is what is streaming. The answer then has the `warnings` of its lamps.
 
@@ -215,6 +224,6 @@ A stop also ends a light pattern, if that is what is streaming. The answer then 
 | `pattern_preview` | Somebody shows a recipe | `recipe` |
 | `patterns` | A recipe is saved or deleted | `patterns`, the whole list |
 
-_Table 11. Events. A comment line every 25 seconds keeps an idle connection open._
+_Table 12. Events. A comment line every 25 seconds keeps an idle connection open._
 
 Watch it with `curl -N http://127.0.0.1:4527/api/events` and flip a wall switch. A client that falls 64 messages behind is cut off, and starts from a whole house when it reconnects. The [test plan](test-plan.md) links the routes to tests.

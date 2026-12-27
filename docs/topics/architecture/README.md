@@ -23,7 +23,7 @@ flowchart LR
     core -->|"HTTPS, checked certificate"| bridge["Hue bridge"]
     core -->|"DTLS stream, 50 frames a second"| bridge
     bridge -->|"Change events"| server
-    server --> files[("Config folder: key, Spaces, positions, patterns, previews")]
+    server --> files[("Config folder: key, Spaces, positions, patterns, health diary, previews")]
     server -->|"Runs when a preview is missing"| blender["Blender"]
 ```
 
@@ -34,7 +34,7 @@ The core has no global clock, network or bridge built into its logic. Those come
 | Layer | Where | What it does |
 | --- | --- | --- |
 | Front doors | `src/web-server.ts`, `src/web-api.ts`, `src/cli.ts`, `src/mcp-server.ts`, `src/hue-control.ts` | Take a request, check it, call the core |
-| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/lamp-owner.ts`, `src/effect-engine.ts`, `src/signal.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts`, `src/spatial-recipes.ts` and others | Decide what should happen to which lamp |
+| Core | `src/house.ts`, `src/command.ts`, `src/space-mode.ts`, `src/lamp-owner.ts`, `src/effect-engine.ts`, `src/signal.ts`, `src/spatial-engine.ts`, `src/spatial-shaders.ts`, `src/spatial-recipes.ts`, `src/lamp-health.ts` and others | Decide what should happen to which lamp |
 | Edges | `src/hue-http.ts`, `src/hue-dtls.ts`, `src/hue-events.ts`, `src/json-file.ts`, `src/private-file.ts`, `src/locate-bridges.ts`, `src/lamp-host.ts`, `src/server-client.ts` | Talk to the bridge, the disk and the network |
 | Page | `web/src/` | Shows the house and sends requests. It never sees the key |
 
@@ -46,7 +46,7 @@ The rest of this page is about the rules that these parts keep between them.
 
 There is no database of lights. The server keeps the last reading in memory for up to 60 seconds, and every write is followed by a fresh read of the lights. If you switch a lamp in the Hue app, the app is right and this server catches up.
 
-What the server does store is only what the bridge cannot: your Spaces, where you placed lamps on the Floorplan, your saved patterns, and rendered scene previews. If you delete all of it, your rooms and scenes are still there.
+What the server does store is only what the bridge cannot: your Spaces, where you placed lamps on the Floorplan, your saved patterns, a diary of when each lamp stopped and started to answer, and rendered scene previews. If you delete all of it, your rooms and scenes are still there.
 
 ## One description of a recipe
 
@@ -56,7 +56,7 @@ Two rules cannot be written in that file and are in the code: the flash limit, i
 
 ## How a change reaches every screen
 
-The bridge has a feed of changes, and the server listens to it as soon as the first page is open.
+The bridge has a feed of changes, and the server listens to it from its start, because lamps also drop off while nobody looks. If no bridge is paired yet, it starts with the first page that opens after pairing.
 
 1. You press a wall switch, and the bridge reports it on its feed.
 2. The server applies the change to its copy of the house.

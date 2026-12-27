@@ -903,6 +903,18 @@ test("the health check names the app, and asks no bridge", async () => {
   expect([response?.status, await response?.json()]).toEqual([200, { app: "better-hue-lights" }]);
 });
 
+test("the health check also reports on the lamps when there is a diary, and still asks no bridge", async () => {
+  const transition = { at: "2026-01-05T10:00:00.000Z", lightId: "light-a", name: "Counter", reachable: false };
+  const light = { lightId: "light-a", name: "Counter", currentReachable: false, lastChangedAt: transition.at, drops7d: 1, totalOfflineMs7d: 60_000, tag: "healthy" as const };
+  const response = await handleApi(new Request("http://hue.local/api/health"), {
+    session: () => {
+      throw new Error("not paired");
+    },
+    health: async () => ({ lights: [light], recent: [transition] }),
+  });
+  expect([response?.status, await response?.json()]).toEqual([200, { app: "better-hue-lights", lights: [light], recent: [transition] }]);
+});
+
 /** What reached the bridge, by the fade each sender uses, with repeats left out. */
 function phases(api: ReturnType<typeof spatialApi>): string[] {
   const names = api.rig.writes.map(({ body }) => {

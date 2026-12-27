@@ -22,3 +22,7 @@ export function floorplanPath(configDir = defaultConfigDir()): string {
 export function patternsPath(configDir = defaultConfigDir()): string {
   return join(configDir, "patterns.json");
 }
+
+export function healthDiaryPath(configDir = defaultConfigDir()): string {
+  return join(configDir, "health-diary.jsonl");
+}
