@@ -33,7 +33,7 @@ _Listing 1. Runnable with your own area's name. Levels run from 0 to 65535, and 
 The answer says what is streaming.
 
 ```json
-{"ok":true,"stream":{"areaId":"11111111-2222-4333-8444-555555555555","area":"Movie corner","framesSent":1,"runningMs":0}}
+{"ok":true,"stream":{"areaId":"11111111-2222-4333-8444-555555555555","area":"Movie corner","lightIds":["lamp-1"],"framesSent":1,"runningMs":0}}
 ```
 
 _Listing 2. Observed from a made-up house with a stand-in bridge. The numbers count up while the stream runs._

@@ -98,6 +98,8 @@ All settings are environment variables, and all are optional.
 
 _Table 1. Settings of the server. For a LaunchAgent, put them in an `EnvironmentVariables` dictionary._
 
+The [command line](../cli/README.md) and the [MCP server](../mcp/README.md) look for the web server on their own machine. If yours is on another one, set `BETTER_HUE_LIGHTS_URL` where they run, for example to `https://hue.example.ts.net`. The default is `http://127.0.0.1:4527`. Without it, they talk to the bridge by themselves, and the page cannot see or stop what they start.
+
 The config folder holds your key, Spaces and lamp positions, so it is the one folder to back up.
 
 ## Update it

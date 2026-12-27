@@ -1,6 +1,6 @@
 ---
 title: Scenes and effects
-summary: Try, apply, pin and animate Hue scenes, and run the five room effects.
+summary: Try, apply, pin and animate Hue scenes, run the five room effects, and signal with a lamp.
 type: reference
 created: 2026-12-26T10:45:00-08:00
 visibility: public
@@ -8,7 +8,7 @@ visibility: public
 
 # Scenes and effects
 
-A scene is a fixed look that you made in the Hue app. An effect moves the lamps for about 22 seconds and then puts them back. Both are on the Scenes tab of a room or a zone.
+A scene is a fixed look that you made in the Hue app. An effect moves the lamps for about 22 seconds and then puts them back. Both are on the Scenes tab of a room or a zone. A [signal](#signal-with-a-lamp) is a short blink that a script or an agent asks for.
 
 ## Try a scene
 
@@ -56,4 +56,26 @@ An effect turns every lamp in the room on. One runs at a time, for 24 steps of a
 
 An effect also ends when you change one of its lamps, its room or a zone that shares a lamp, or when you play a scene there, apply a Space or start a light pattern. The lamps go back first, and then your change follows and stays. A change in another room leaves the effect running.
 
-The page knows only the effects that this server started. An effect from the [MCP server](../mcp/README.md) runs in another process, so the page neither shows it nor stops it, and a change you make on the page does not end it. The [test plan](test-plan.md) links these rules to tests.
+The page shows and stops every effect that runs in this server. That includes one from an [AI agent](../mcp/README.md) or the [command line](../cli/README.md), if they found the server. If they did not, the effect runs in their own process, and the page does not know about it.
+
+## Signal with a lamp
+
+A signal blinks a lamp to tell you something, such as that a build failed or an agent waits for you, and then gives you your light back. There is no button for it. Use `signal` on the [command line](../cli/README.md#signal), the MCP tool [`signal_lamp`](../mcp/README.md#tools) or [`POST /api/signal`](../http-api/README.md#effects-commands-and-signals).
+
+| Choice | Values |
+| --- | --- |
+| Target | A lamp, a room or a zone. One lamp disturbs less than a room |
+| Color | `amber`, `green`, `red`, `blue` or CIE xy. A lamp without color only changes its brightness |
+| Pulses | 1 to 4. Two if you leave it out |
+| Style | `breathe` goes up in half a second and down in half a second. `pulse` jumps up and stays there for less than half a second |
+
+_Table 2. What a signal can be. No signal flashes more than three times in a second._
+
+The lamps go back to how they were, and a lamp that was off is off again. Signals on the same lamp take turns, and up to eight can run or wait. While a lamp signals, the page and the API show it as it was, so a Space that you save in that moment has your light and not the signal.
+
+Your own changes come first. If you change a signaling lamp on the page, or play a scene or a Space on it, the signal ends at once and your change is the last thing the lamp gets. A signal never interrupts an effect, a pattern or a stream. It is refused with the reason, and so is a signal on a plug or on a lamp that does not answer.
+
+> [!NOTE]
+> A change from the Hue app or a wall switch does not end a signal. The lamp goes back to the light from before the signal, a few seconds later at most, unless more signals wait.
+
+The [test plan](test-plan.md) links these rules to tests.

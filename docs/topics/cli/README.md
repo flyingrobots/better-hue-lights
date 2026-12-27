@@ -35,8 +35,11 @@ Only `discover` and `pair` work before pairing.
 | `lights` | Prints one line for each light |
 | `set ID` | Changes one light |
 | `command WORDS` | Runs one sentence, such as `turn the kitchen off` |
+| `signal TARGET` | Blinks a light or a room, then puts it back |
 
 _Table 2. The commands. `lights` prints the IDs that `set` needs._
+
+`command` and `signal` go through the web server when it is up, and otherwise straight to the bridge. They look for it at `http://127.0.0.1:4527`, or at the address in `BETTER_HUE_LIGHTS_URL`, for half a second. `lights` and `set` always talk to the bridge.
 
 The sections below give the details of each one that takes options.
 
@@ -79,9 +82,34 @@ The command reports what it sent, not what the lamp did. If the bridge says that
 
 `command` takes a sentence and prints the result. It works for rooms, zones and scenes. The result of a change to a room or of a scene has the same `warnings`, which is empty when nothing went wrong.
 
-An effect prints its result when it starts, and then the command keeps running for about 22 seconds, until the effect ends and the lamps are back. If the effect is cut short or a lamp does not go back, the command ends with an error line and exit code `1`. Press Ctrl-C to end it early. The lamps go back in that case too, and the exit code is `0`. A second Ctrl-C quits at once and can leave the lamps as they are.
+With the web server up, an effect runs there. The command ends at once, and the page shows the effect and can stop it. `stop the animation` stops it too.
 
-`stop the animation` has nothing to stop here, because each command knows only its own effect. Use it on the page or in the MCP server.
+Without the web server, an effect prints its result when it starts, and then the command keeps running for about 22 seconds, until the effect ends and the lamps are back. If the effect is cut short or a lamp does not go back, the command ends with an error line and exit code `1`. Press Ctrl-C to end it early. The lamps go back in that case too, and the exit code is `0`. A second Ctrl-C quits at once and can leave the lamps as they are.
+
+`stop the animation` then has nothing to stop, because each command knows only its own effect.
+
+### signal
+
+`signal` tells you something with a lamp, such as that a build is done. `TARGET` is a light, a room or a zone, by its name or ID. [Signal with a lamp](../scenes-and-effects/README.md#signal-with-a-lamp) has the rules.
+
+| Option | Value | Default |
+| --- | --- | --- |
+| `--color` | `amber`, `green`, `red` or `blue` | `amber` |
+| `--pulses` | 1 to 4 | 2 |
+| `--style` | `breathe`, which is slow and soft, or `pulse`, which is quicker | `breathe` |
+
+_Table 5. Options of `signal`. Any other color needs the [HTTP API](../http-api/README.md#effects-commands-and-signals) or the MCP server._
+
+This turns a lamp green when the tests pass, and red when they fail:
+
+```bash
+bun test && COLOR=green || COLOR=red
+bun src/cli.ts signal "Desk lamp" --color "$COLOR"
+```
+
+_Listing 2. Runnable with your own lamp's name. The lamp is back as it was when the command ends._
+
+The line it prints has the `lamps`, a `status` and `warnings`. The status is `done`, or `cancelled` if somebody changed the lamp in the middle. Both have exit code `0`, so a script does not fail because you touched a light. Ctrl-C without the web server also puts the lamps back.
 
 ## Sentences it understands
 
@@ -96,7 +124,7 @@ The same sentences work here, in the page's command box, in `POST /api/command` 
 | Stop an effect | `stop the animation` |
 | List the house | `list rooms` |
 
-_Table 5. Sentences. Use your own room and scene names._
+_Table 6. Sentences. Use your own room and scene names._
 
 This is a small set of patterns, not a language model. An unknown room is an error and never a guess. If a name fits a room and a zone, the room wins, and a zone needs its full name.
 
@@ -110,7 +138,7 @@ The code tells a script what kind of failure it was, and `code` in the error lin
 | `1` | It failed: `runtime`, `no_bridge`, `not_paired`, `pair_rejected`, `pair_timeout` or `bridge_error` |
 | `2` | The command is missing, unknown or incomplete: `usage` |
 
-_Table 6. Exit codes. A bad option, such as `--brightness 101`, is a `runtime` error with code 1._
+_Table 7. Exit codes. A bad option, such as `--brightness 101`, is a `runtime` error with code 1._
 
 Before pairing, `lights` fails like this:
 
@@ -118,6 +146,6 @@ Before pairing, `lights` fails like this:
 {"_schema":{"id":"better-hue-lights.cli.error","version":"1.0.0"},"kind":"error","code":"not_paired","message":"pair with the bridge before listing lights"}
 ```
 
-_Listing 2. Observed output of `bun src/cli.ts lights` with no key stored. With `--human`, only the message is printed._
+_Listing 3. Observed output of `bun src/cli.ts lights` with no key stored. With `--human`, only the message is printed._
 
 The [test plan](test-plan.md) links these rules to tests.

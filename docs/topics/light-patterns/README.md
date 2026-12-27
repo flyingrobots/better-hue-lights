@@ -62,7 +62,7 @@ To get `stream` for a room, make an entertainment area in the Hue app with exact
 
 One pattern runs at a time, until you stop it. It also ends, and puts its lamps back, when you change one of its lamps from the page, or start an effect, a Space or a plain stream. Stopping the server normally does the same, and waits up to four seconds for the bridge.
 
-If another app takes over the stream, the pattern ends and that app keeps the lamps. The command line and MCP tools run in their own process and do not end a pattern.
+If another app takes over the stream, the pattern ends and that app keeps the lamps. The [command line and the MCP tools](../architecture/README.md#who-may-use-a-lamp) end a pattern like the page does, as long as they find this server.
 
 ## Where positions are kept
 

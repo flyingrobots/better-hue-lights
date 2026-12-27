@@ -27,13 +27,15 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | HA-13 | The pattern routes | Start, name and stop, and move dots | [starts a pattern, names it in the house, and stops it with the house as it was](../../../test/web-api.test.ts) and [moves dots and puts them back](../../../test/web-api.test.ts) | Covered |
 | HA-14 | The entertainment routes | Start, report and stop | [starts a stream, reports it, and stops it](../../../test/web-api.test.ts) | Covered |
 | HA-15 | A browser opens `/api/events` | The whole house first, then one patch per 100 ms | [a new browser gets the whole house first](../../../test/house-feed.test.ts) and [a burst of events becomes one patch per 100 ms](../../../test/house-feed.test.ts) | Covered |
-| HA-16 | The connection is idle | A comment every 25 seconds | [an idle stream gets a comment every 25 seconds](../../../test/house-feed.test.ts) | Covered |
-| HA-17 | A browser falls behind | It is cut off | [can be cut off for falling behind](../../../test/house-feed.test.ts) | Covered |
-| HA-18 | Node serves the event stream | Events arrive before it ends | [an event stream reaches the client before it ends](../../../test/node-response.test.ts) | Covered |
-| HA-19 | A write from another site, port, name or sandboxed page | Refused, and nothing reaches the bridge | [%s cannot change a light](../../../test/request-guard.test.ts) | Covered |
-| HA-20 | A write from the page itself, or from a script | Accepted | [%s can change a light](../../../test/request-guard.test.ts) | Covered |
-| HA-21 | A name that a stranger could own | Refused, for reads as well | [%s is refused, for reading as well](../../../test/request-guard.test.ts) | Covered |
-| HA-22 | A private name, an IP address or a listed name | Accepted | [%s is accepted](../../../test/request-guard.test.ts) and [a name that the settings list is accepted, and only that name](../../../test/request-guard.test.ts) | Covered |
+| HA-16 | `GET /api/health` | The name of the app, without a bridge | [the health check names the app, and asks no bridge](../../../test/web-api.test.ts) | Covered |
+| HA-17 | `POST /api/signal` | It answers once the lamp is back, and a wrong body is refused | [blinks a lamp, and answers when it is back](../../../test/web-api.test.ts) and [refuses %s and leaves the bridge alone](../../../test/web-api.test.ts) | Covered |
+| HA-18 | The connection is idle | A comment every 25 seconds | [an idle stream gets a comment every 25 seconds](../../../test/house-feed.test.ts) | Covered |
+| HA-19 | A browser falls behind | It is cut off | [can be cut off for falling behind](../../../test/house-feed.test.ts) | Covered |
+| HA-20 | Node serves the event stream | Events arrive before it ends | [an event stream reaches the client before it ends](../../../test/node-response.test.ts) | Covered |
+| HA-21 | A write from another site, port, name or sandboxed page | Refused, and nothing reaches the bridge | [%s cannot change a light](../../../test/request-guard.test.ts) | Covered |
+| HA-22 | A write from the page itself, or from a script | Accepted | [%s can change a light](../../../test/request-guard.test.ts) | Covered |
+| HA-23 | A name that a stranger could own | Refused, for reads as well | [%s is refused, for reading as well](../../../test/request-guard.test.ts) | Covered |
+| HA-24 | A private name, an IP address or a listed name | Accepted | [%s is accepted](../../../test/request-guard.test.ts) and [a name that the settings list is accepted, and only that name](../../../test/request-guard.test.ts) | Covered |
 
 _Table 1. Routes and live events. Each test calls the same function that the server calls._
 

@@ -26,8 +26,11 @@ Use Table 1 when you change something that the [topic page](README.md) promises.
 | CL-12 | A name that fits a room and a zone | The room | [give way to a room when a name fits both](../../../test/house.test.ts) | Covered |
 | CL-13 | An effect started with `command` | The command ends only when the effect does | [is reported at once, and the command ends only when the effect does](../../../test/cli-effect.test.ts) | Covered |
 | CL-14 | Ctrl-C during an effect | The lamps go back, and the exit code is 0 | [puts its lamps back on %s](../../../test/cli-effect.test.ts) | Covered |
-| CL-15 | The bridge fails during an effect | Exit code 1 and one error line | [that is cut short is an error line and exit code 1](../../../test/cli-effect.test.ts) | Covered |
-| CL-16 | A lamp does not go back after an effect | The command fails with the reason | [fails for whoever waits for it](../../../test/effect-engine.test.ts) | Covered |
+| CL-15 | An effect while the web server is up | It runs there, and the command ends at once | [with a web server running, an effect runs there and the command does not wait for it](../../../test/cli-effect.test.ts) | Covered |
+| CL-16 | `signal` | The lamp is as it was, also after Ctrl-C | [leaves the lamp as it was](../../../test/cli-effect.test.ts) and [is cut short by Ctrl-C, and still leaves the lamp as it was](../../../test/cli-effect.test.ts) | Covered |
+| CL-17 | The options of `signal` | Passed on, and a wrong value is refused | [passes on its color, pulses and style](../../../test/cli-contract.test.ts) and [with %s is refused](../../../test/cli-contract.test.ts) | Covered |
+| CL-18 | The bridge fails during an effect | Exit code 1 and one error line | [that is cut short is an error line and exit code 1](../../../test/cli-effect.test.ts) | Covered |
+| CL-19 | A lamp does not go back after an effect | The command fails with the reason | [fails for whoever waits for it](../../../test/effect-engine.test.ts) | Covered |
 
 _Table 1. Output, exit codes and sentences. The output is a contract, so a script that reads it keeps working._
 

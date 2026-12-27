@@ -10,7 +10,7 @@ visibility: public
 
 The web server has a JSON API, and the page uses nothing else. Start the server with `bun run serve`, and the base address is `http://127.0.0.1:4527`.
 
-On this page: [Rules for every route](#rules-for-every-route) · [House](#house) · [Lights and rooms](#lights-and-rooms) · [Scenes](#scenes) · [Spaces](#spaces) · [Effects and commands](#effects-and-commands) · [Light patterns](#light-patterns) · [Entertainment](#entertainment) · [Live events](#live-events)
+On this page: [Rules for every route](#rules-for-every-route) · [House](#house) · [Lights and rooms](#lights-and-rooms) · [Scenes](#scenes) · [Spaces](#spaces) · [Effects, commands and signals](#effects-commands-and-signals) · [Light patterns](#light-patterns) · [Entertainment](#entertainment) · [Live events](#live-events)
 
 ## Rules for every route
 
@@ -35,7 +35,9 @@ A write, a scene, a typed command and the stop of an effect or a pattern answer 
 
 ## House
 
-`GET /api/house` reads the bridge again and returns everything.
+`GET /api/health` answers `{"app": "better-hue-lights"}` without asking the bridge. The command line and the MCP server use it to find the server.
+
+`GET /api/house` reads the bridge again and returns everything. A lamp that [signals](../scenes-and-effects/README.md#signal-with-a-lamp) is shown as it was before.
 
 | Field | What it is |
 | --- | --- |
@@ -118,7 +120,7 @@ Send `actions` or `current`, not both. A room that no longer exists gives a warn
 
 The server remembers [one undo](../spaces/README.md#put-it-back), in memory. With nothing to undo, the answer is a 400 with `nothing to undo`, and a running effect goes on. A light that does not go back is in `warnings`, and the undo is used up. If the bridge stops answering, the request fails and you can send it again.
 
-## Effects and commands
+## Effects, commands and signals
 
 Effects start and return at once, and end by themselves. A write, a scene or a Space that uses one of an effect's lamps ends it first, and a [light pattern](#light-patterns) likewise.
 
@@ -127,8 +129,9 @@ Effects start and return at once, and end by themselves. A write, a scene or a S
 | `POST /api/animations` with `{room, animation}` | Starts `breathe`, `chase`, `ember`, `tide` or `aurora`. `room` is a name or an ID |
 | `POST /api/animations/stop` | Stops it, waits until the lamps are back, and returns the house |
 | `POST /api/command` with `{text}` | Runs one sentence of up to 240 characters |
+| `POST /api/signal` with `{target, color?, pulses?, style?}` | Blinks a lamp, a room or a zone, puts it back, then answers |
 
-_Table 7. Effect and command routes. Starting an effect ends a running pattern._
+_Table 7. Effect, command and signal routes. Starting an effect ends a running pattern._
 
 The answer to a start names what is running:
 
@@ -139,6 +142,16 @@ The answer to a start names what is running:
 _Listing 2. Observed with a made-up house. A real `roomId` is a long bridge ID._
 
 The [command line page](../cli/README.md#sentences-it-understands) lists the sentences.
+
+A signal takes the values in [signal with a lamp](../scenes-and-effects/README.md#signal-with-a-lamp), and a color can also be `{"x": 0..1, "y": 0..1}`. The answer comes after a few seconds, or later if other signals have the lamp:
+
+```json
+{"ok":true,"target":"Floor lamp","lamps":["Floor lamp"],"status":"done","warnings":[]}
+```
+
+_Listing 3. Observed with a made-up house. `lamps` names the ones that blinked, which leaves out plugs._
+
+The `status` is `cancelled` if something else took the lamp. That is not an error, so the code is `200` then too.
 
 ## Light patterns
 

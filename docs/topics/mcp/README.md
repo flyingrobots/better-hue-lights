@@ -8,11 +8,11 @@ visibility: public
 
 # MCP server
 
-The MCP server lets an AI agent read your house and change its lights. It runs on your machine over standard input and output, so it opens no port, and it uses the key from [pairing](../bridge/README.md).
+The MCP server lets an AI agent read your house and change its lights. It runs on your machine over standard input and output, so it opens no port. When the [web server](../deployment/README.md) is up, the tools work through it, and otherwise they talk to the bridge with the key from [pairing](../bridge/README.md).
 
 ## Connect an agent
 
-Pair first. Then add the server to your agent's MCP settings. Most clients take this shape:
+Pair first, unless a web server is always up. Then add the server to your agent's MCP settings. Most clients take this shape:
 
 ```json
 {
@@ -27,12 +27,20 @@ Pair first. Then add the server to your agent's MCP settings. Most clients take 
 
 _Listing 1. Illustrative. Put the full path of your checkout in `args`, and check your client's own documentation for where the file is._
 
+If the web server runs on another machine or port, name it in the same entry. Without this, only `http://127.0.0.1:4527` is tried.
+
+```json
+"env": { "BETTER_HUE_LIGHTS_URL": "https://hue.example.ts.net" }
+```
+
+_Listing 2. Illustrative. Use the address where you open the page._
+
 Restart the agent or reload its servers, then ask it which rooms you have. It should call `house_snapshot`.
 
 ## Tools
 
 > [!CAUTION]
-> Every tool except `house_snapshot` changes real lights at once. If your client can ask before a tool runs, leave that on until you trust the agent.
+> Every tool except `house_snapshot` and `list_spaces` changes real lights at once. If your client can ask before a tool runs, leave that on until you trust the agent.
 
 A room or a zone is given by its name or its ID.
 
@@ -43,9 +51,14 @@ A room or a zone is given by its name or its ID.
 | `recall_scene` | `scene`, `room` | Plays one of that room's scenes |
 | `animate_room` | `room`, `animation` | Starts `breathe`, `chase`, `ember`, `tide` or `aurora` |
 | `stop_animation` | None | Stops the effect, puts the lamps back, and returns `warnings` for lamps that did not follow |
+| `list_spaces` | None | Lists the [Spaces](../spaces/README.md) with `id`, `title` and `detail`. Marked read-only |
+| `apply_space` | `space` | Sets the whole house to a Space, by its title or ID |
+| `start_pattern` | `room`, `shader`, `speed?` (0.25 to 2), `intensity?` (0 to 1) | Starts the [pattern](../light-patterns/README.md) `wave`, `plasma`, `storm` or `aurora_spatial`. `room` can also be an entertainment area |
+| `stop_pattern` | None | Stops the pattern and puts the lamps back, like `stop_animation` |
+| `signal_lamp` | `target`, `color?`, `pulses?` (1 to 4), `style?` | Blinks a lamp or a room, puts it back, then answers. The [signal section](../scenes-and-effects/README.md#signal-with-a-lamp) has the values and the rules |
 | `run_command` | `text` | Runs one [sentence](../cli/README.md#sentences-it-understands) |
 
-_Table 1. The tools. There is none for one lamp, for color, for Spaces or for light patterns._
+_Table 1. The tools. None sets one lamp or a color for good._
 
 `set_room` with neither `on` nor `brightness` changes nothing that you can see.
 
@@ -55,8 +68,16 @@ A tool answers with JSON as text. `set_room`, for example, returns the room's na
 
 An unknown name is always an error. If a part of a name fits several rooms, the error lists them, so the agent can ask you which one.
 
-## Effects belong to the agent's process
+## Where an effect or a pattern runs
 
-`animate_room` returns as soon as the effect starts. The effect then runs inside the MCP server for about 22 seconds. If the agent disconnects before that, the effect ends and the lamps go back to how they were. It also ends when the agent sets that room or plays a scene in it, so the new light stays.
+`animate_room` and `start_pattern` return as soon as the lamps start to move. What happens next depends on the web server.
 
-The page does not show these effects and cannot stop them. Ask the agent to stop, or recall a scene once it has ended. The [test plan](test-plan.md) lists what is checked automatically.
+| | Web server is up | No web server |
+| --- | --- | --- |
+| It runs in | The web server | The MCP server |
+| The page | Shows it and can stop it | Does not know about it |
+| The agent disconnects | It goes on. An effect ends by itself after about 22 seconds, and a pattern runs until somebody stops it | It ends, and the lamps go back |
+
+_Table 2. The two cases. The tools look for the web server before each request and wait half a second for it at most._
+
+If the web server comes up while something runs in the MCP server, the next change ends that first. If the server is there but a request fails, the agent gets the error, and the MCP server does not try the bridge by itself. The [test plan](test-plan.md) lists what is checked automatically.

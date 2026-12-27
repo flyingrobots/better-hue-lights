@@ -19,8 +19,8 @@ The page covers everyday lighting, and a command line tool and an MCP server rea
 | [Spaces](docs/topics/spaces/README.md) | One tap for the whole house, such as Awake, Sleep or your own movie night |
 | [Light patterns](docs/topics/light-patterns/README.md) | Waves, plasma, a storm or an aurora that moves across the room, lamp by lamp |
 | [Live updates](docs/topics/architecture/README.md) | A wall switch or another app shows up on the page by itself |
-| [MCP server](docs/topics/mcp/README.md) | An AI agent can read the house and set rooms, scenes and effects |
-| [Command line](docs/topics/cli/README.md) and [HTTP API](docs/topics/http-api/README.md) | JSON in and out for your own scripts |
+| [MCP server](docs/topics/mcp/README.md) | An AI agent can read the house, set rooms, scenes, Spaces, effects and patterns, and signal to you with a lamp |
+| [Command line](docs/topics/cli/README.md) and [HTTP API](docs/topics/http-api/README.md) | JSON in and out for your own scripts, and a lamp that blinks when a build is done |
 
 _Table 1. The main features. Each name links to the page that describes it in full._
 
